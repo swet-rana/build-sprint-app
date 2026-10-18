@@ -13,3 +13,4 @@ references/*.jpeg
 
 public/ocr/
 eng.traineddata
+codex-session*.md
