@@ -120,3 +120,8 @@ test('an internal storage failure is not reported as an AI service failure',asyn
  try{await assert.rejects(read._handler(ctx,{sessionKey:'a'.repeat(64),readingId:'fake',reportId:'fake',page:2,image:'data:image/jpeg;base64,/9j/AA=='}),/The server could not finish this page/);}
  finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
 });
+
+test('signed-in owner can reserve a scan for their report uploaded from another browser',async()=>{
+ const q=quotaContext({globalPages:0});q.rows.get('report-0').sessionKey='b'.repeat(64);
+ await reserve._handler(q.ctx,q.args(0));assert.equal(q.usage(),1);assert.equal(q.rows.get('reading-0').pages,1);
+});

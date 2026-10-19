@@ -15,7 +15,7 @@ const toListed = (r: Doc<"reports">) => ({id:r._id,name:r.name,contentType:r.con
   ...(r.pageCount?{pageCount:r.pageCount}:{}),...(r.details?{details:r.details}:{}),...(r.serial?{serial:r.serial}:{}),...(r.contentHash?{contentHash:r.contentHash}:{})});
 async function counterFor(ctx: MutationCtx, sessionKey: string) {
   const ownerId=await requireUser(ctx);
-  const counter=await ctx.db.query("reportCounters").withIndex("by_owner_session",q=>q.eq("ownerId",ownerId).eq("sessionKey",sessionKey)).first();
+  const counter=await ctx.db.query("reportCounters").withIndex("by_owner_session",q=>q.eq("ownerId",ownerId)).first();
   if(counter){assertOwner(counter,ownerId);return counter;}
   const reports=await ctx.db.query("reports").withIndex("by_owner_deleted",q=>q.eq("ownerId",ownerId)).order("asc").take(20);
   for(let i=0;i<reports.length;i++){assertOwner(reports[i],ownerId);await ctx.db.patch("reports",reports[i]._id,{serial:i+1});}

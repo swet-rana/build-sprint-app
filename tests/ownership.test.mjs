@@ -79,3 +79,9 @@ test('legacy evaluation cannot be claimed when any source report belongs to anot
  const h=harness();h.report();h.rows.set('legacy',{_id:'legacy',table:'evaluationRuns',sessionKey:h.sessionKey,reportIds:['report']});
  await modules.ownership.claimBrowser._handler(h.as('account-b'),{sessionKey:h.sessionKey,table:'evaluationRuns',cursor:null});assert.equal(h.rows.get('legacy').ownerId,undefined);
 });
+
+test('another browser reuses the owner’s numbering counter without changing report numbers',async()=>{
+ const h=harness();h.report();h.rows.get('report').serial=7;
+ h.rows.set('counter',{_id:'counter',table:'reportCounters',ownerId:'account-a',sessionKey:h.sessionKey,nextSerial:8});
+ await modules.reports.ensureNumbers._handler(h.ctx,{sessionKey:'b'.repeat(64)});assert.equal(h.rows.get('report').serial,7);assert.equal(h.rows.size,2);
+});

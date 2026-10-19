@@ -30,7 +30,7 @@ export const reserve=internalMutation({args:{sessionKey:v.string(),readingId:v.i
  const ownerId=job?job.ownerId:userId;
  const owner=ownerId?`user:${ownerId}`:null;
  if(!ownerId||reading?.ownerId!==ownerId||report?.ownerId!==ownerId)throw new ConvexError("Not found");
- if(!isSessionKey(sessionKey)||!reading||reading.sessionKey!==sessionKey||reading.owner!==owner||!reading.reportIds.includes(reportId)||!report||report.sessionKey!==sessionKey||report.deleted||!Number.isInteger(page)||page<1||page>100||Date.now()-reading.createdAt>3600000)throw new ConvexError('This scan reading expired or the report is unavailable. Prepare the summary again.');
+ if(!isSessionKey(sessionKey)||!reading||reading.sessionKey!==sessionKey||reading.owner!==owner||!reading.reportIds.includes(reportId)||!report||report.deleted||!Number.isInteger(page)||page<1||page>100||Date.now()-reading.createdAt>3600000)throw new ConvexError('This scan reading expired or the report is unavailable. Prepare the summary again.');
  const day=visionDay(Date.now()),daily=await ctx.db.query('visionAppDaily').withIndex('by_day',q=>q.eq('day',day)).first();
  // Include reservations made under the old per-user limit earlier today. This
  // migration is bounded and conservative: 401 nonzero legacy owners already exceed the cap.
