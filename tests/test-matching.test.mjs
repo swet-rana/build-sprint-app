@@ -24,17 +24,17 @@ test('uncertain AI matches and different conditions, specimens or assays cannot 
  for(const [name,id] of [['Free T3','t3'],['Random plasma glucose','glucose-fasting'],['Fasting blood glucose','glucose-random'],['High sensitivity CRP','crp'],['Direct LDL cholesterol','cholesterol-ldl'],['Urea','bun'],['Free testosterone','TESTOSTERONE']])assert.equal(validStandardMatch(name,id),false,name);
 });
 
-test('Server cache claims once across units, caches uncertain and failed names, and rejects another browser',async()=>{
+test('Server cache claims once across units, caches uncertain and failed names, and rejects another account',async()=>{
  const {build}=await import('esbuild');const bundle=await build({entryPoints:['convex/testMatching.ts'],bundle:true,write:false,platform:'node',format:'esm'});
  const {claim,finish}=await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
- const sessionKey='a'.repeat(64),rows=new Map([['report',{_id:'report',sessionKey,name:'Fictional.pdf',storageId:'storage',contentType:'application/pdf'}]]);
- const ctx={db:{get:async(t,id)=>rows.get(id),query:()=>({withIndex:(n,fn)=>{let key;const q={eq:(f,k)=>{key=k;return q;}};fn(q);return {first:async()=>[...rows.values()].find(r=>r.key===key)??null};}}),insert:async(t,value)=>{const id=`${t}-${rows.size}`;rows.set(id,{...value,_id:id,_creationTime:Date.now()});return id;},patch:async(t,id,value)=>Object.assign(rows.get(id),value)}};
+ const sessionKey='a'.repeat(64),rows=new Map([['report',{_id:'report',ownerId:'user-a',sessionKey,name:'Fictional.pdf',storageId:'storage',contentType:'application/pdf'}]]);
+ const ctx={auth:{getUserIdentity:async()=>({subject:'user-a|session-a'})},db:{get:async(t,id)=>rows.get(id),query:()=>({withIndex:(n,fn)=>{let key;const q={eq:(f,k)=>{key=k;return q;}};fn(q);return {first:async()=>[...rows.values()].find(r=>r.key===key)??null};}}),insert:async(t,value)=>{const id=`${t}-${rows.size}`;rows.set(id,{...value,_id:id,_creationTime:Date.now()});return id;},patch:async(t,id,value)=>Object.assign(rows.get(id),value)}};
  const entry={name:'Hb concentration in blood',unit:'g/L',specimen:'blood',method:''},args={sessionKey,reportIds:['report'],entries:[entry]};
  const first=await claim._handler(ctx,args);assert.equal(first.fresh.length,1);
  const concurrent=await claim._handler(ctx,{...args,entries:[{...entry,unit:'g/dL'}]});assert.equal(concurrent.fresh.length,0);
  await finish._handler(ctx,{ids:[first.fresh[0]._id],matches:[{key:first.fresh[0].key,standardId:'haemoglobin',certain:true}]});
  const repeated=await claim._handler(ctx,args);assert.equal(repeated.fresh.length,0);assert.equal(repeated.rows[0].standardId,'haemoglobin');
- await assert.rejects(claim._handler(ctx,{...args,sessionKey:'b'.repeat(64)}),/unavailable/);
+ await assert.rejects(claim._handler({...ctx,auth:{getUserIdentity:async()=>({subject:'user-b|session-b'})}},args),/Not found/);
  const uncertain=await claim._handler(ctx,{...args,entries:[{...entry,name:'Fictional ambiguous test'}]});await finish._handler(ctx,{ids:[uncertain.fresh[0]._id],matches:[]});assert.equal((await claim._handler(ctx,{...args,entries:[{...entry,name:'Fictional ambiguous test'}]})).fresh.length,0);
  const failed=await claim._handler(ctx,{...args,entries:[{...entry,name:'Fictional unavailable test'}]});await finish._handler(ctx,{ids:[failed.fresh[0]._id],matches:[],error:'API failed'});assert.equal((await claim._handler(ctx,{...args,entries:[{...entry,name:'Fictional unavailable test'}]})).rows[0].status,'failed');
 });

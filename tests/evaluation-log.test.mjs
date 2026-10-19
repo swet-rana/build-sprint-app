@@ -50,3 +50,10 @@ test('failed scan reading preserves checked pages and exact skip reasons through
  const id=await logger.begin('report-reading',['report'],'reader');await logger.finish(id,null,error);online=true;await logger.flush();
  assert.equal(actions[0].error,error.message);assert.deepEqual(JSON.parse(actions[0].outputJson),{pageCoverage:error.pageCoverage});logger.dispose();
 });
+
+test('account-scoped retry never sends another account’s pending evaluation',async()=>{
+ const store=memoryRetryStore(),calls=[];
+ await store.put({id:'private-a',ownerId:'account-a',sessionKey:'shared-browser',kind:'summary',reportIds:['report-a'],engine:'fictional'});
+ const logger=createEvaluationLogger({mutation:async(_ref,args)=>{calls.push(args);return 'run-b';}},'shared-browser',assert.fail,{...options(store),ownerId:'account-b'});
+ await logger.flush();assert.equal(calls.length,0);assert.equal((await store.list()).length,1);logger.dispose();
+});

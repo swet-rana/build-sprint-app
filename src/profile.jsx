@@ -1,11 +1,33 @@
 import {imageUrl} from './image-assets.js';
-import React, {useState} from 'react';
+import React, {useState,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
 import {useConvexAuth, useQuery} from 'convex/react';
-import {ConvexAuthProvider, useAuthActions} from '@convex-dev/auth/react';
+import {ConvexAuthProvider, useAuthActions,useAuthToken} from '@convex-dev/auth/react';
 import {api} from '../convex/_generated/api';
 import './profile.css';
-import {authClient} from './auth-client.js';
+import {authClient,publishAuth,signedInOwner} from './auth-client.js';
+
+function OwnershipBridge(){
+ const {isAuthenticated,isLoading}=useConvexAuth(),token=useAuthToken();
+ const owner=useQuery(api.ownership.currentUser,isAuthenticated?{}:'skip');
+ useEffect(()=>{
+  let cancelled=false;
+  if(isLoading)return;
+  if(!isAuthenticated){const previous=signedInOwner();publishAuth(null,null);if(previous)window.location.reload();return;}
+  if(!token||!owner)return;
+  const previous=signedInOwner();if(previous&&previous!==owner){publishAuth(null,null);window.location.reload();return;}
+  (async()=>{
+   const sessionKey=localStorage.getItem('health-history-upload-session');
+   if(sessionKey)for(const table of ['reports','evaluationRuns','visionReadings','visionJobs','reportCounters']){
+    let cursor=null,done=false;
+    while(!done){const result=await authClient().mutation(api.ownership.claimBrowser,{sessionKey,table,cursor});cursor=result.cursor;done=result.done;if(cancelled)return;}
+   }
+   if(!cancelled)publishAuth(token,owner);
+  })().catch(()=>{if(!cancelled)publishAuth(null,null);});
+  return ()=>{cancelled=true;};
+ },[isAuthenticated,isLoading,token,owner]);
+ return null;
+}
 
 function Profile({continueWithoutAccount}) {
   const {isLoading,isAuthenticated}=useConvexAuth();
@@ -37,10 +59,10 @@ function Profile({continueWithoutAccount}) {
     <div className="profile-title-with-art health-page-heading"><img className="profile-heading-art health-page-heading-art" src={imageUrl('/images/profile-card.png')} alt="" width="88" height="88" loading="lazy" decoding="async" /><div><h1 id="profile-title">My profile</h1><p role={isLoading?'status':undefined}>{isLoading?'Loading your profile…':isAuthenticated?`You’re signed in${user?.name?` as ${user.name}`:''}.`:'Create an account or sign in when you choose.'}</p></div></div>
     {isLoading?null:isAuthenticated?<>
       {user?<dl className="profile-details"><dt>Name</dt><dd>{user.name||'Not added'}</dd><dt>Email</dt><dd>{user.email}</dd></dl>:<p role="status">Loading account details…</p>}
-      <p>Your uploaded reports currently stay tied to this browser.</p>
+      <p>Your uploaded reports belong to your signed-in account.</p>
       <button type="button" className="primary profile-submit" disabled={busy} onClick={logOut}>{busy?'Signing out…':'Sign out'}</button>
     </>:<>
-      <p>You can keep using HealthStats without one.</p>
+      <p>Sign in to upload reports and prepare your summary.</p>
       <div className="profile-actions" aria-label="Account options">
         <button type="button" aria-pressed={flow==='signUp'} disabled={busy} onClick={()=>{setFlow('signUp');setNotice('');}}>Sign up</button>
         <button type="button" aria-pressed={flow==='signIn'} disabled={busy} onClick={()=>{setFlow('signIn');setNotice('');}}>Sign in</button>
@@ -57,13 +79,13 @@ function Profile({continueWithoutAccount}) {
         {flow==='signUp'&&<><p className="password-help">Use at least 8 characters.</p><label>Confirm password<input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} required disabled={busy}/></label></>}
         <button type="submit" className="primary profile-submit" disabled={busy}>{busy?'Please wait…':flow==='signUp'?'Create account':'Sign in'}</button>
       </form>
-      <p>Your reports remain available in this browser whether you sign in or continue without an account.</p>
+      <p>Existing reports from this browser will be attached to your account when you sign in.</p>
     </>}
     <p className="profile-status" role="status">{notice}</p>
-    <button type="button" className="profile-continue" onClick={continueWithoutAccount}>{isAuthenticated?'Go to My reports':'Continue without an account'}</button>
+    <button type="button" className="profile-continue" onClick={continueWithoutAccount}>{isAuthenticated?'Go to My reports':'Explore HealthStats'}</button>
   </section>;
 }
 export function mountProfile(root,continueWithoutAccount){
   const client=authClient();
-  createRoot(root).render(<ConvexAuthProvider client={client}><Profile continueWithoutAccount={continueWithoutAccount}/></ConvexAuthProvider>);
+  createRoot(root).render(<ConvexAuthProvider client={client}><OwnershipBridge/><Profile continueWithoutAccount={continueWithoutAccount}/></ConvexAuthProvider>);
 }

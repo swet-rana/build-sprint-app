@@ -1,3 +1,4 @@
+import {requireUser,assertOwner} from './ownership';
 import {withoutPatientNames} from '../src/private-log.js';
 import {v,ConvexError} from 'convex/values';
 import {getAuthUserId} from '@convex-dev/auth/server';
@@ -10,22 +11,25 @@ import {DAILY_VISION_PAGES} from '../src/vision-limits.js';
 import {VISION_MODEL,VISION_PROMPT,VISION_SCHEMA,validateScan,visionDay,visionLimitError} from './visionRules.js';
 export const scanValidator=v.object({droppedRows:v.optional(v.array(v.object({page:v.number(),check:v.string()}))),reportKind:v.union(v.literal('blood'),v.literal('semen'),v.literal('urine'),v.literal('stool'),v.literal('other')),specimen:v.optional(v.union(v.literal('blood'),v.literal('semen'),v.literal('urine'),v.literal('stool'),v.literal('other'),v.literal('unknown'))),originalReportKind:v.optional(v.literal('other')),patientName:v.union(v.string(),v.null()),reportDate:v.union(v.string(),v.null()),tests:v.array(v.object({name:v.string(),value:v.union(v.string(),v.null()),unit:v.union(v.string(),v.null()),referenceRange:v.union(v.string(),v.null()),readable:v.boolean(),sourceTop:v.union(v.number(),v.null())}))});
 export const begin=mutation({args:{sessionKey:v.string(),reportIds:v.array(v.id('reports')),requestKey:v.optional(v.string()),retry:v.optional(v.boolean())},returns:v.id('visionReadings'),handler:async(ctx,{sessionKey,reportIds,requestKey,retry})=>{
+ const ownerId=await requireUser(ctx);
  if(!isSessionKey(sessionKey)||!reportIds.length||reportIds.length>10)throw new ConvexError('Invalid scan reading request.');
- for(const id of reportIds){const r=await ctx.db.get('reports',id);if(!r||r.sessionKey!==sessionKey||r.deleted)throw new ConvexError('Report not found in this browser.');}
- const userId=await getAuthUserId(ctx),owner=userId?`user:${userId}`:`browser:${sessionKey}`;
+ for(const id of reportIds){const r=await ctx.db.get('reports',id);if(!r||r.ownerId!==ownerId||r.deleted)throw new ConvexError('Not found');}
+ const owner=`user:${ownerId}`;
  if(requestKey){
   if(requestKey.length>100)throw new ConvexError('Invalid scan request key.');
   const previous=await ctx.db.query('visionReadings').withIndex('by_session_request',q=>q.eq('sessionKey',sessionKey).eq('requestKey',requestKey)).first();
-  if(previous){if(previous.owner!==owner||JSON.stringify(previous.reportIds)!==JSON.stringify(reportIds))throw new ConvexError('Invalid scan reading request.');if(retry&&Date.now()-previous.createdAt>3600000)await ctx.db.patch('visionReadings',previous._id,{createdAt:Date.now()});return previous._id;}
+  if(previous){assertOwner(previous,ownerId);if(previous.owner!==owner||JSON.stringify(previous.reportIds)!==JSON.stringify(reportIds))throw new ConvexError('Invalid scan reading request.');if(retry&&Date.now()-previous.createdAt>3600000)await ctx.db.patch('visionReadings',previous._id,{createdAt:Date.now()});return previous._id;}
  }
- return ctx.db.insert('visionReadings',{sessionKey,owner,reportIds,pages:0,createdAt:Date.now(),...(requestKey?{requestKey}:{})});
+ return ctx.db.insert('visionReadings',{sessionKey,ownerId,owner,reportIds,pages:0,createdAt:Date.now(),...(requestKey?{requestKey}:{})});
 }});
 export const reserve=internalMutation({args:{sessionKey:v.string(),readingId:v.id('visionReadings'),reportId:v.id('reports'),page:v.number(),jobId:v.optional(v.id('visionJobs'))},returns:v.id('evaluationRuns'),handler:async(ctx,{sessionKey,readingId,reportId,page,jobId})=>{
  const reading=await ctx.db.get('visionReadings',readingId),report=await ctx.db.get('reports',reportId),userId=await getAuthUserId(ctx);
  const job=jobId?await ctx.db.get('visionJobs',jobId):null;
  if(jobId&&(!job||job.sessionKey!==sessionKey||job.readingId!==readingId||job.reportId!==reportId||job.page!==page||job.status!=='reading'||!job.startedAt))throw new ConvexError('Invalid scheduled scan job.');
  // Scheduled functions have no browser auth context: ownership was checked by enqueue.
- const owner=job?reading?.owner:userId?`user:${userId}`:`browser:${sessionKey}`;
+ const ownerId=job?job.ownerId:userId;
+ const owner=ownerId?`user:${ownerId}`:null;
+ if(!ownerId||reading?.ownerId!==ownerId||report?.ownerId!==ownerId)throw new ConvexError("Not found");
  if(!isSessionKey(sessionKey)||!reading||reading.sessionKey!==sessionKey||reading.owner!==owner||!reading.reportIds.includes(reportId)||!report||report.sessionKey!==sessionKey||report.deleted||!Number.isInteger(page)||page<1||page>100||Date.now()-reading.createdAt>3600000)throw new ConvexError('This scan reading expired or the report is unavailable. Prepare the summary again.');
  const day=visionDay(Date.now()),daily=await ctx.db.query('visionAppDaily').withIndex('by_day',q=>q.eq('day',day)).first();
  // Include reservations made under the old per-user limit earlier today. This
@@ -35,11 +39,11 @@ export const reserve=internalMutation({args:{sessionKey:v.string(),readingId:v.i
  // Both counters are reserved in the same Convex transaction, before any provider IO.
  await ctx.db.patch('visionReadings',readingId,{pages:reading.pages+1});
  if(daily)await ctx.db.patch('visionAppDaily',daily._id,{pages:used+1});else await ctx.db.insert('visionAppDaily',{day,pages:used+1});
- return ctx.db.insert('evaluationRuns',{sessionKey,kind:'report-reading',reportIds:[reportId],engine:`OpenAI ${VISION_MODEL} vision / page ${page}`,inputs:[{reportId,storageId:report.storageId,name:report.name,contentType:report.contentType,contentHash:report.contentHash??null}],status:'running',startedAt:Date.now()});
+ return ctx.db.insert('evaluationRuns',{sessionKey,ownerId,kind:'report-reading',reportIds:[reportId],engine:`OpenAI ${VISION_MODEL} vision / page ${page}`,inputs:[{reportId,storageId:report.storageId,name:report.name,contentType:report.contentType,contentHash:report.contentHash??null}],status:'running',startedAt:Date.now()});
 }});
 export const readArgs={sessionKey:v.string(),readingId:v.id('visionReadings'),reportId:v.id('reports'),page:v.number(),image:v.string(),ocrDiagnostics:v.optional(v.string()),imageMetadata:v.optional(v.object({width:v.number(),height:v.number(),sourceWidth:v.number(),sourceHeight:v.number(),fileType:v.string(),byteSize:v.number(),dataUrlCharacters:v.number()}))};
 // Retained for existing diagnostics; the application uses the durable job mutation.
-export const read=action({args:readArgs,returns:scanValidator,handler:(ctx,args)=>readPage(ctx,args)});
+export const read=action({args:readArgs,returns:scanValidator,handler:async(ctx,args)=>{await requireUser(ctx);return readPage(ctx,args);}});
 export async function readPage(ctx:ActionCtx,{sessionKey,readingId,reportId,page,image,ocrDiagnostics,imageMetadata}:any,jobId?:Id<'visionJobs'>):Promise<any>{
  if(!process.env.OPENAI_API_KEY)throw new ConvexError('Scan reading is unavailable: the server API key is missing.');
  const payload=image.split(',')[1]??'',imageCheck={page,width:imageMetadata?.width??null,height:imageMetadata?.height??null,fileType:image.match(/^data:([^;,]+)/)?.[1]??'invalid',byteSize:Math.max(0,Math.floor(payload.length*3/4)-(payload.endsWith('==')?2:payload.endsWith('=')?1:0)),dataUrlCharacters:image.length};

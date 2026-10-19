@@ -23,6 +23,8 @@ test('PDF cards stay unopened; central selection and private image previews work
   };
   const bundled=await build({entryPoints:['src/uploads.js'],bundle:true,write:false,format:'esm',platform:'node',define:{'import.meta.env.VITE_CONVEX_URL':'"https://fictional.convex.cloud"'},loader:{'.css':'empty'},plugins:[{
     name:'isolated-reports-backend',setup(builder){
+      builder.onResolve({filter:/auth-client\.js$/},()=>({path:'fictional-auth',namespace:'fictional-auth'}));
+      builder.onLoad({filter:/.*/,namespace:'fictional-auth'},()=>({contents:`export const signedInOwner=()=> 'fictional-user';export const authHeaders=()=>({Authorization:'Bearer fictional-token'});export function authenticatedSubscriptions(){return {onUpdate(name,args,callback){queueMicrotask(()=>callback(name==='listPage'?{page:globalThis.__reportHarness.reports,isDone:true,continueCursor:null}:name==='trash'?{page:[],isDone:true,continueCursor:null}:globalThis.__reportHarness.reports));return {unsubscribe(){}};},async mutation(name,args){globalThis.__reportHarness.mutations.push(name);return null;}};}`}));
       builder.onResolve({filter:/^(convex\/browser)$|report-viewer\.js$|report-reader\.js$|_generated\/api$/},args=>({path:args.path,namespace:'fake'}));
       builder.onLoad({filter:/.*/,namespace:'fake'},args=>({contents:
         args.path==='convex/browser'?`export class ConvexClient { onUpdate(name,args,callback){queueMicrotask(()=>callback(name==='listPage'?{page:globalThis.__reportHarness.reports,isDone:true,continueCursor:null}:name==='trash'?{page:[],isDone:true,continueCursor:null}:globalThis.__reportHarness.reports));return {unsubscribe(){}};} async mutation(name,args){globalThis.__reportHarness.mutations.push(name);return null;} }`:

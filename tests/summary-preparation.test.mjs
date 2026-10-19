@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {build} from 'esbuild';
+import {build as esbuild} from 'esbuild';
+function build(options){return esbuild({...options,plugins:[{name:'signed-in-fictional-account',setup(b){
+ b.onResolve({filter:/auth-client\.js$/},()=>({path:'fictional-auth',namespace:'fictional-auth'}));
+ b.onLoad({filter:/.*/,namespace:'fictional-auth'},()=>({contents:"export const signedInOwner=()=> 'fictional-user';export const authHeaders=()=>({Authorization:'Bearer fictional-token'});export const authClient=()=>({});"}));
+}},...(options.plugins??[])]});}
+
 import {JSDOM} from 'jsdom';
 
 test('Summary preserves selected originals, waits for a click and offers retry after a download error',async()=>{

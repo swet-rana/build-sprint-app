@@ -13,6 +13,7 @@ import type * as evaluations from "../evaluations.js";
 import type * as fileRules from "../fileRules.js";
 import type * as http from "../http.js";
 import type * as originRules from "../originRules.js";
+import type * as ownership from "../ownership.js";
 import type * as profiles from "../profiles.js";
 import type * as reportDetails from "../reportDetails.js";
 import type * as reports from "../reports.js";
@@ -35,6 +36,7 @@ declare const fullApi: ApiFromModules<{
   fileRules: typeof fileRules;
   http: typeof http;
   originRules: typeof originRules;
+  ownership: typeof ownership;
   profiles: typeof profiles;
   reportDetails: typeof reportDetails;
   reports: typeof reports;

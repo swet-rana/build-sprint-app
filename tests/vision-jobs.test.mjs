@@ -6,9 +6,9 @@ const compiled=await build({entryPoints:['convex/visionJobs.ts'],bundle:true,wri
 const jobs=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
 const scan={reportKind:'blood',patientName:'Fictional Patient',reportDate:'2026-07-15',tests:[{name:'Haemoglobin',value:'13.2',unit:'g/dL',referenceRange:'12-16',readable:true,sourceTop:.2}]};
 function harness(){
- const sessionKey='a'.repeat(64),rows=new Map([['reading',{_id:'reading',sessionKey,owner:`browser:${sessionKey}`,reportIds:['report'],pages:0,createdAt:Date.now()}],['report',{_id:'report',sessionKey,name:'Fictional multi-page.pdf',storageId:'original',contentType:'application/pdf'}]]),scheduled=[];
+ const sessionKey='a'.repeat(64),rows=new Map([['reading',{_id:'reading',sessionKey,owner:'user:user-a',ownerId:'user-a',reportIds:['report'],pages:0,createdAt:Date.now()}],['report',{_id:'report',ownerId:'user-a',sessionKey,name:'Fictional multi-page.pdf',storageId:'original',contentType:'application/pdf'}]]),scheduled=[];
  const db={get:async(_t,id)=>rows.get(id)??null,patch:async(_t,id,change)=>{const row=rows.get(id);for(const[k,v]of Object.entries(change))if(v===undefined)delete row[k];else row[k]=v;},insert:async(table,value)=>{const id=table+'-'+rows.size;rows.set(id,{_id:id,table,...value});return id;},query:table=>({withIndex(_name,filter){const fields=[];const q={eq(k,v){fields.push([k,v]);return q;}};filter(q);const found=()=>[...rows.values()].filter(r=>r.table===table&&fields.every(([k,v])=>r[k]===v));return{unique:async()=>found()[0]??null,first:async()=>found()[0]??null,take:async n=>found().slice(0,n)}}})};
- const ctx={db,auth:{getUserIdentity:async()=>null},scheduler:{runAfter:async(delay,ref,args)=>{scheduled.push({delay,name:getFunctionName(ref),args});return 'scheduled';}}};
+ const ctx={db,auth:{getUserIdentity:async()=>({subject:'user-a|session-a'})},scheduler:{runAfter:async(delay,ref,args)=>{scheduled.push({delay,name:getFunctionName(ref),args});return 'scheduled';}}};
  return {ctx,rows,scheduled,args:{sessionKey,readingId:'reading',reportId:'report',page:3,image:'data:image/jpeg;base64,/9j/AA=='}};
 }
 test('enqueue atomically saves reading and schedules once; completed page is reused after reconnect',async()=>{
@@ -33,7 +33,7 @@ test('failed jobs show plain error, retry explicitly and ignore stale completion
 });
 test('job access is private and an interrupted scheduler cannot leave reading forever',async()=>{
  const h=harness(),id=await jobs.enqueue._handler(h.ctx,h.args);
- assert.equal(await jobs.get._handler(h.ctx,{sessionKey:'b'.repeat(64),jobId:id}),null);
+ await assert.rejects(jobs.get._handler({...h.ctx,auth:{getUserIdentity:async()=>({subject:'user-b|session-b'})}},{sessionKey:h.args.sessionKey,jobId:id}),/Not found/);
  await assert.rejects(jobs.enqueue._handler(h.ctx,{...h.args,sessionKey:'b'.repeat(64)}));
  await jobs.expire._handler(h.ctx,{jobId:id,attempt:1});assert.equal(h.rows.get(id).status,'failed');
  assert.equal((await jobs.get._handler(h.ctx,{sessionKey:h.args.sessionKey,jobId:id})).error,jobs.READING_FAILURE);

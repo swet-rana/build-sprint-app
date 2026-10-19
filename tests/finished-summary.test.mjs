@@ -30,6 +30,8 @@ for(const kind of ['fertility','blood','semen','crosslab','scanned','mixed','blu
  globalThis.fetch=async(url,options)=>{const id=JSON.parse(options.body).reportId;downloads.push(id);return new Response(files[id==='january'?0:1],{headers:{'Content-Type':'application/pdf'}});};
  const bundle=await build({entryPoints:['src/analysis.js'],bundle:true,write:false,format:'esm',platform:'node',define:{'import.meta.env.VITE_CONVEX_URL':'"https://fictional.convex.cloud"'},loader:{'.css':'empty'},plugins:[{
   name:'node-pdf-worker',setup(builder){
+   builder.onResolve({filter:/auth-client\.js$/},()=>({path:'fictional-auth',namespace:'fictional-auth'}));
+   builder.onLoad({filter:/.*/,namespace:'fictional-auth'},()=>({contents:"export const signedInOwner=()=> 'fictional-user';export const authHeaders=()=>({Authorization:'Bearer fictional-token'});export const authClient=()=>({});"}));
    if(kind==='fertility'){
     builder.onLoad({filter:/[\\/]src[\\/]report-reader\.js$/},async args=>({contents:(await readFile(args.path,'utf8')).replace('export async function readLabReport(', 'async function originalReadLabReport(')+'\nexport async function readLabReport(...args){globalThis.__fictionalReaderCalls=(globalThis.__fictionalReaderCalls??0)+1;return originalReadLabReport(...args);}',resolveDir:new URL('../src/',import.meta.url).pathname}));
     builder.onResolve({filter:/report-viewer\.js$/},()=>({path:'viewer-download-check',namespace:'viewer-download-check'}));

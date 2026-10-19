@@ -29,8 +29,8 @@ test('PDF page count uses actual total pages including scanned covers, with no O
 test('saved page counts are private to the report owner and require a positive whole number',async()=>{
  const bundle=await build({entryPoints:['convex/reports.ts'],bundle:true,write:false,platform:'node',format:'esm'});
  const {setPageCount}=await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
- const sessionKey='a'.repeat(64),writes=[],ctx={db:{get:async()=>({sessionKey}),patch:async(...args)=>writes.push(args)}};
+ const sessionKey='a'.repeat(64),writes=[],ctx={auth:{getUserIdentity:async()=>({subject:'user-a|session-a'})},db:{get:async()=>({sessionKey,ownerId:'user-a'}),patch:async(...args)=>writes.push(args)}};
  await setPageCount._handler(ctx,{sessionKey,reportId:'fictional',pageCount:27});assert.deepEqual(writes,[['reports','fictional',{pageCount:27}]]);
  for(const pageCount of [0,-1,1.5])await assert.rejects(setPageCount._handler(ctx,{sessionKey,reportId:'fictional',pageCount}),/Invalid report page count/);
- await assert.rejects(setPageCount._handler(ctx,{sessionKey:'b'.repeat(64),reportId:'fictional',pageCount:27}),/not found/);assert.equal(writes.length,1);
+ await assert.rejects(setPageCount._handler({...ctx,auth:{getUserIdentity:async()=>({subject:'user-b|session-b'})}},{sessionKey,reportId:'fictional',pageCount:27}),/Not found/);assert.equal(writes.length,1);
 });

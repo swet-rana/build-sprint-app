@@ -1,3 +1,4 @@
+import {requireUser,assertOwner} from './ownership';
 import {v} from 'convex/values';
 import {action,internalQuery} from './_generated/server';
 import {api,internal} from './_generated/api';
@@ -5,16 +6,20 @@ import {isSessionKey} from './fileRules.js';
 import {smartFacts,smartReplySchema,validateSmartReply,SMART_REPLY_TOKENS} from '../src/smart-summary-rules.js';
 const MODEL='gpt-4.1-mini';
 export const source=internalQuery({args:{sessionKey:v.string(),summaryKey:v.string()},returns:v.any(),handler:async(ctx,{sessionKey,summaryKey})=>{
+ const ownerId=await requireUser(ctx);
  if(!isSessionKey(sessionKey)||summaryKey.length>100)return null;
  const run=await ctx.db.query('evaluationRuns').withIndex('by_session_run',q=>q.eq('sessionKey',sessionKey).eq('runKey',summaryKey)).first();
+ if(run)assertOwner(run,ownerId);
  if(!run||run.kind!=='summary'||run.status!=='succeeded'||!run.outputStorageId||run.engine!=='HealthStats comparison and summary renderer v1')return null;
- for(const id of run.reportIds){const report=await ctx.db.get('reports',id);if(!report||report.deleted||report.sessionKey!==sessionKey)return null;}
+ for(const id of run.reportIds){const report=await ctx.db.get('reports',id);assertOwner(report,ownerId);if(report?.deleted)return null;}
  return {storageId:run.outputStorageId,reportIds:run.reportIds};
 }});
 export const write=action({args:{sessionKey:v.string(),summaryKey:v.string()},returns:v.any(),handler:async(ctx,args):Promise<any>=>{
+ await requireUser(ctx);
+ const saved=await ctx.runQuery(internal.smartSummary.source,args);
  let runId,request:any,rawResponse:any,facts:any;
  try{
-  const saved=await ctx.runQuery(internal.smartSummary.source,args);if(!saved||!process.env.OPENAI_API_KEY)return {available:false};
+  if(!saved||!process.env.OPENAI_API_KEY)return {available:false};
   const blob=await ctx.storage.get(saved.storageId);if(!blob||blob.size>8000000)return {available:false};const {comparison}=JSON.parse(await blob.text());
   if(!comparison?.reports?.every((report:any)=>saved.reportIds.includes(report.id))||new Set(comparison.reports.map((r:any)=>r.id)).size!==comparison.reports.length)return {available:false};
   facts=smartFacts(comparison);

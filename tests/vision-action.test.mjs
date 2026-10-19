@@ -7,7 +7,7 @@ const {read,reserve}=await import(`data:text/javascript;base64,${Buffer.from(bun
 test('The server action stops on provider failure and saves its raw request, response and OCR rejection',async()=>{
  const previousFetch=globalThis.fetch,previousKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='fictional-test-key';
  const records=[],blobs=[];let reserved=0;
- const ctx={runMutation:async(ref,args)=>{if('readingId' in args){reserved++;return 'fictional-run';}records.push(args);return true;},storage:{store:async blob=>{blobs.push(blob);return `fictional-storage-${blobs.length}`;}}};
+ const ctx={auth:{getUserIdentity:async()=>({subject:'user-a|session-a'})},runMutation:async(ref,args)=>{if('readingId' in args){reserved++;return 'fictional-run';}records.push(args);return true;},storage:{store:async blob=>{blobs.push(blob);return `fictional-storage-${blobs.length}`;}}};
  globalThis.fetch=async(url,options)=>{assert.equal(url,'https://api.openai.com/v1/responses');assert.equal(options.headers.Authorization,'Bearer fictional-test-key');return Response.json({error:{message:'fictional upstream failure'}},{status:429});};
  const diagnostics={page:1,threshold:80,lowConfidenceWords:[{text:'Fictional',confidence:79}]};
  try{
@@ -21,10 +21,10 @@ test('The server action stops on provider failure and saves its raw request, res
 function quotaContext({globalPages,legacy=[]}={}){
  const sessions=['a'.repeat(64),'b'.repeat(64)],rows=new Map(),writes=[];
  for(const [i,sessionKey] of sessions.entries()){
-  rows.set(`reading-${i}`,{_id:`reading-${i}`,sessionKey,owner:`browser:${sessionKey}`,reportIds:[`report-${i}`],pages:0,createdAt:Date.now()});
-  rows.set(`report-${i}`,{_id:`report-${i}`,sessionKey,storageId:`file-${i}`,name:'Fictional.pdf',contentType:'application/pdf'});
+  rows.set(`reading-${i}`,{_id:`reading-${i}`,sessionKey,owner:'user:user-a',ownerId:'user-a',reportIds:[`report-${i}`],pages:0,createdAt:Date.now()});
+  rows.set(`report-${i}`,{_id:`report-${i}`,ownerId:'user-a',sessionKey,storageId:`file-${i}`,name:'Fictional.pdf',contentType:'application/pdf'});
  }
- const ctx={auth:{getUserIdentity:async()=>null},db:{
+ const ctx={auth:{getUserIdentity:async()=>({subject:'user-a|session-a'})},db:{
   get:async(table,id)=>rows.get(id),
   query:table=>({withIndex(name,configure){
    assert.equal(name,'by_day');const fields=[];const q={eq(field,value){fields.push([field,value]);return q;}};
@@ -53,20 +53,20 @@ test('The new global counter includes earlier daily reservations once and does n
 });
 test('The app-wide server cap prevents storage and provider calls before the action sends a page',async()=>{
  const q=quotaContext({globalPages:400}),previousKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='fictional-test-key';
- const ctx={runMutation:async(ref,args)=>reserve._handler(q.ctx,args),storage:{store:async()=>{assert.fail('A capped request must not upload or call the provider');}}};
+ const ctx={auth:{getUserIdentity:async()=>({subject:'user-a|session-a'})},runMutation:async(ref,args)=>reserve._handler(q.ctx,args),storage:{store:async()=>{assert.fail('A capped request must not upload or call the provider');}}};
  try{await assert.rejects(read._handler(ctx,{...q.args(1),image:'data:image/jpeg;base64,/9j/AA=='}),/400 vision pages/);}finally{if(previousKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previousKey;}
 });
 
 test('Rejected image size saves page dimensions, format, byte count and exact rule without calling AI or reserving a vision page',async()=>{
  const oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='fictional-test-key';const calls=[],blobs=[];
- const ctx={runMutation:async(ref,args)=>{assert(!('readingId' in args),'Image validation must not reserve a vision page');calls.push(args);return 'fictional-run';},storage:{store:async blob=>{blobs.push(blob);return 'fictional-storage';}}};
+ const ctx={auth:{getUserIdentity:async()=>({subject:'user-a|session-a'})},runMutation:async(ref,args)=>{assert(!('readingId' in args),'Image validation must not reserve a vision page');calls.push(args);return 'fictional-run';},storage:{store:async blob=>{blobs.push(blob);return 'fictional-storage';}}};
  const image='data:image/jpeg;base64,'+'/9j/'.padEnd(750000,'A');
  try{await assert.rejects(read._handler(ctx,{sessionKey:'a'.repeat(64),readingId:'fictional',reportId:'fictional',page:2,image,imageMetadata:{width:1600,height:1200,sourceWidth:4032,sourceHeight:3024,fileType:'image/jpeg',byteSize:562500,dataUrlCharacters:image.length}}),/too large or invalid/);assert.equal(calls.length,2);assert.match(calls[0].engine,/image validation/);assert.match(calls[1].error,/too large or invalid/);const saved=JSON.parse(await blobs[0].text());assert.equal(saved.imageCheck.width,1600);assert.equal(saved.imageCheck.height,1200);assert.equal(saved.imageCheck.byteSize,562500);assert.equal(saved.imageCheck.fileType,'image/jpeg');assert.equal(saved.rejected,true);assert(saved.rule.includes('image.length>750000'));assert.equal(saved.image,undefined);}finally{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
 });
 
 test('scheduled quota reservation keeps the verified signed-in owner without browser auth',async()=>{
- const q=quotaContext({globalPages:0});q.rows.get('reading-0').owner='user:fictional-user';
- q.rows.set('scheduled-job',{...q.args(0),status:'reading',startedAt:Date.now()});
+ const q=quotaContext({globalPages:0});q.ctx.auth.getUserIdentity=async()=>null;
+ q.rows.set('scheduled-job',{...q.args(0),ownerId:'user-a',status:'reading',startedAt:Date.now()});
  await reserve._handler(q.ctx,{...q.args(0),jobId:'scheduled-job'});assert.equal(q.usage(),1);assert.equal(q.rows.get('reading-0').pages,1);
  q.rows.get('scheduled-job').reportId='another-report';const before=q.usage();
  await assert.rejects(reserve._handler(q.ctx,{...q.args(0),jobId:'scheduled-job'}),/Invalid scheduled scan job/);assert.equal(q.usage(),before);
@@ -90,7 +90,7 @@ test('explicit retry renews an expired preparation without resetting its spent p
 
 test('own validation failures name the page, preserve the raw error, and never blame OpenAI',async()=>{
  const oldFetch=globalThis.fetch,oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='fictional-test-key';const blobs=[],records=[];
- const ctx={runMutation:async(_ref,args)=>{records.push(args);return 'fictional-run';},storage:{store:async blob=>{blobs.push(blob);return 'fictional-storage';}}};
+ const ctx={auth:{getUserIdentity:async()=>({subject:'user-a|session-a'})},runMutation:async(_ref,args)=>{records.push(args);return 'fictional-run';},storage:{store:async blob=>{blobs.push(blob);return 'fictional-storage';}}};
  const reply={reportKind:'blood',specimen:'blood',patientName:42,reportDate:'2026-07-15',tests:[{name:'',value:'13.2',unit:'g/dL',referenceRange:'12-16',readable:true,sourceTop:1.05}]};
  globalThis.fetch=async()=>Response.json({status:'completed',error:null,output:[{content:[{type:'output_text',text:JSON.stringify(reply)}]}]});
  try{
@@ -101,7 +101,7 @@ test('own validation failures name the page, preserve the raw error, and never b
 
 test('server keeps ten good rows, saves one safe dropped-row diagnostic, and completes successfully',async()=>{
  const oldFetch=globalThis.fetch,oldKey=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='fictional-test-key';const blobs=[],records=[];
- const ctx={runMutation:async(_ref,args)=>{records.push(args);return 'fictional-run';},storage:{store:async blob=>{blobs.push(blob);return 'fictional-storage';}}};
+ const ctx={auth:{getUserIdentity:async()=>({subject:'user-a|session-a'})},runMutation:async(_ref,args)=>{records.push(args);return 'fictional-run';},storage:{store:async blob=>{blobs.push(blob);return 'fictional-storage';}}};
  const row={name:'Haemoglobin',value:'13.2',unit:'g/dL',referenceRange:'12-16',readable:true,sourceTop:.4};
  const reply={reportKind:'blood',specimen:'blood',patientName:'Fictional Patient',reportDate:'2026-07-15',tests:[...Array.from({length:10},()=>({...row})),{...row,unit:42}]};
  globalThis.fetch=async()=>Response.json({status:'completed',output:[{content:[{type:'output_text',text:JSON.stringify(reply)}]}]});
@@ -115,7 +115,7 @@ test('server keeps ten good rows, saves one safe dropped-row diagnostic, and com
 
 test('an internal storage failure is not reported as an AI service failure',async()=>{
  const oldKey=process.env.OPENAI_API_KEY,oldFetch=globalThis.fetch;process.env.OPENAI_API_KEY='fictional-test-key';let stores=0;
- const ctx={runMutation:async()=> 'fictional-run',storage:{store:async()=>{if(++stores===1)throw Error('Fictional storage failure');return 'fictional-log';}}};
+ const ctx={auth:{getUserIdentity:async()=>({subject:'user-a|session-a'})},runMutation:async()=> 'fictional-run',storage:{store:async()=>{if(++stores===1)throw Error('Fictional storage failure');return 'fictional-log';}}};
  globalThis.fetch=async()=>assert.fail('OpenAI must not be called after storage failed');
  try{await assert.rejects(read._handler(ctx,{sessionKey:'a'.repeat(64),readingId:'fake',reportId:'fake',page:2,image:'data:image/jpeg;base64,/9j/AA=='}),/The server could not finish this page/);}
  finally{globalThis.fetch=oldFetch;if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;}
