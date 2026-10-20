@@ -58,3 +58,10 @@ test('deletion cannot run while records are still being repointed',async()=>{
  const h=harness();h.rows.get('run').phase='reports';h.rows.set('copy',{_id:'copy',table:'filePrivacyCopies',runId:'run',oldId:'old',newId:'new',state:'ready'});
  await assert.rejects(migration.remove._handler(h.ctx,{id:'copy',before:200}),/References have not been updated/);assert.deepEqual(h.deleted,[]);
 });
+
+test('final verification checks that each old object is absent and its replacement still matches',async()=>{
+ const h=harness();h.rows.set('copy',{_id:'copy',table:'filePrivacyCopies',runId:'run',oldId:'old',newId:'new',state:'deleted',expectedSha:'correct',expectedSize:4});h.storage.set('new',{sha256:'correct',size:4});
+ const result=await migration.verifyPage._handler(h.ctx,{runId:'run',cursor:null});assert.equal(result.retired,1);assert.equal(result.verified,1);
+ h.storage.set('old',{sha256:'correct',size:4});await assert.rejects(migration.verifyPage._handler(h.ctx,{runId:'run',cursor:null}),/not been retired/);
+ h.storage.delete('old');h.storage.get('new').sha256='wrong';await assert.rejects(migration.verifyPage._handler(h.ctx,{runId:'run',cursor:null}),/failed final verification/);
+});

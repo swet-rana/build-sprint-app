@@ -165,3 +165,30 @@ export const status=internalQuery({args:{key:v.string()},returns:v.any(),handler
  const run=await ctx.db.query('filePrivacyRuns').withIndex('by_key',q=>q.eq('key',key)).unique();if(!run)return null;
  return {phase:run.phase,files:run.files,migrated:run.deleted,verified:run.verified,oldLinksBlocked:run.oldLinksBlocked,oldUrlBefore:run.proofBefore??null,oldUrlAfter:run.proofAfter??null};
 }});
+// Short CLI requests keep a large rotation below individual action time limits.
+export const begin=internalAction({args:{key:v.string()},returns:v.id('filePrivacyRuns'),handler:async(ctx,{key}):Promise<Id<'filePrivacyRuns'>>=>{
+ const runId=await ctx.runMutation(internal.filePrivacy.start,{key}),run=await ctx.runQuery(internal.filePrivacy.state,{runId});
+ if(run?.proofBefore===undefined){
+  const storageId=await ctx.runQuery(internal.filePrivacy.probe,{}),url=await ctx.storage.getUrl(storageId);if(!url)throw Error('Old-link baseline unavailable.');
+  let status;try{status=(await fetch(url,{method:'HEAD',redirect:'manual'})).status;}catch{throw Error('Old-link baseline request failed.');}if(status!==200)throw Error('Old-link baseline did not load.');
+  await ctx.runMutation(internal.filePrivacy.setProbe,{runId,storageId});
+ }
+ return runId;
+}});
+export const verifyPage=internalQuery({args:{...runArgs,cursor:v.union(v.string(),v.null())},returns:v.any(),handler:async(ctx,{runId,cursor})=>{
+ const page=await ctx.db.query('filePrivacyCopies').withIndex('by_run',q=>q.eq('runId',runId)).paginate({cursor,numItems:50});let retired=0,verified=0;
+ for(const row of page.page){
+  if(row.temporary)continue;
+  if(row.state!=='deleted'||!row.newId||await ctx.db.system.get('_storage',row.oldId))throw Error('An old file has not been retired.');
+  const target=await currentFile(ctx,row.newId),file=await ctx.db.system.get('_storage',target);
+  if(!file||file.sha256!==row.expectedSha||file.size!==row.expectedSize)throw Error('A replacement failed final verification.');retired++;verified++;
+ }
+ return {cursor:page.continueCursor,done:page.isDone,retired,verified};
+}});
+export const verify=internalAction({args:{key:v.string()},returns:v.any(),handler:async(ctx,{key}):Promise<any>=>{
+ const runId=await ctx.runMutation(internal.filePrivacy.start,{key}),run=await ctx.runQuery(internal.filePrivacy.state,{runId});if(run?.phase!=='complete')throw Error('Migration is not complete.');
+ let cursor=null,done=false,retiredFiles=0,verifiedFiles=0;
+ while(!done){const page:any=await ctx.runQuery(internal.filePrivacy.verifyPage,{runId,cursor});retiredFiles+=page.retired;verifiedFiles+=page.verified;cursor=page.cursor;done=page.done;}
+ if(retiredFiles!==run.files||verifiedFiles!==run.files)throw Error('Final file totals do not agree.');
+ return {phase:run.phase,files:run.files,migrated:run.deleted,verifiedFiles,retiredFiles,networkLinkChecksSaved:run.oldLinksBlocked,oldUrlBefore:run.proofBefore??null,oldUrlAfter:run.proofAfter??null};
+}});
