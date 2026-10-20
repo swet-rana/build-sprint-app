@@ -1,3 +1,4 @@
+import {privateBlob} from './privateFiles';
 import {getAuthUserId} from '@convex-dev/auth/server';
 import { isAllowedOrigin } from "./originRules.js";
 import { auth } from "./auth";
@@ -74,7 +75,7 @@ http.route({ path: "/reports/open", method: "OPTIONS", handler: options });
 http.route({ path: "/reports/open", method: "POST", handler: httpAction(async (ctx, request) => {
   const headers = cors(request);
   if (!headers) return reply("This app address is not allowed.", 403);
-  if(!await getAuthUserId(ctx))return reply("Sign in to access your reports.",401,headers);
+  if(!await getAuthUserId(ctx))return reply("Not found",404,headers);
   let body;
   try { body = await request.json(); }
   catch { return reply("Choose a saved report to open.", 400, headers); }
@@ -88,7 +89,7 @@ http.route({ path: "/reports/open", method: "POST", handler: httpAction(async (c
     });
   } catch { return reply("Not found", 404, headers); }
   if (!report) return reply("Not found", 404, headers);
-  const file = await ctx.storage.get(report.storageId);
+  const file = await privateBlob(ctx,report.storageId);
   if (!file) return reply("This file is unavailable. Upload the original again.", 404, headers);
   headers.set("Content-Type", report.contentType);
   headers.set("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(report.name)}`);
@@ -98,12 +99,22 @@ http.route({ path: "/reports/open", method: "POST", handler: httpAction(async (c
 http.route({path:'/evaluations/output',method:'OPTIONS',handler:options});
 http.route({path:'/evaluations/output',method:'GET',handler:httpAction(async(ctx,request)=>{
  const headers=cors(request);if(!headers)return reply('Not found',404);
- if(!await getAuthUserId(ctx))return reply('Sign in to access your reports.',401,headers);
+ if(!await getAuthUserId(ctx))return reply('Not found',404,headers);
  try{
   const runId=new URL(request.url).searchParams.get('runId') as Id<'evaluationRuns'>;
   const storageId=await ctx.runQuery(internal.evaluations.output,{runId});
-  const file=storageId?await ctx.storage.get(storageId):null;if(!file)return reply('Not found',404,headers);
+  const file=storageId?await privateBlob(ctx,storageId):null;if(!file)return reply('Not found',404,headers);
   headers.set('Content-Type','application/json');return new Response(file,{headers});
+ }catch{return reply('Not found',404,headers);}
+})});
+http.route({path:'/evaluations/scan',method:'OPTIONS',handler:options});
+http.route({path:'/evaluations/scan',method:'GET',handler:httpAction(async(ctx,request)=>{
+ const headers=cors(request);if(!headers)return reply('Not found',404);
+ if(!await getAuthUserId(ctx))return reply('Not found',404,headers);
+ try{
+  const url=new URL(request.url),runId=url.searchParams.get('runId') as Id<'evaluationRuns'>,image=Number(url.searchParams.get('image')??0);
+  const storageId=await ctx.runQuery(internal.privateFiles.scan,{runId,image}),file=await privateBlob(ctx,storageId);
+  if(!file)return reply('Not found',404,headers);headers.set('Content-Type',file.type||'application/octet-stream');return new Response(file,{headers});
  }catch{return reply('Not found',404,headers);}
 })});
 registerStaticRoutes(http, components.staticHosting);

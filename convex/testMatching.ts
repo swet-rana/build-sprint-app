@@ -1,3 +1,4 @@
+import {currentFile} from './privateFiles';
 import {requireUser,assertOwner} from './ownership';
 import {v,ConvexError} from 'convex/values';
 import {action,internalMutation} from './_generated/server';
@@ -10,7 +11,7 @@ export const claim=internalMutation({args:{sessionKey:v.string(),reportIds:v.arr
  if(!isSessionKey(args.sessionKey)||!args.reportIds.length||args.reportIds.length>10||args.entries.length>50)throw new ConvexError('Invalid test matching request.');
  const reports=[];for(const id of args.reportIds){const r=await ctx.db.get('reports',id);if(!r||r.deleted||r.ownerId!==ownerId)throw new ConvexError('Not found');reports.push(r);}
  const rows=[],fresh=[];for(const e of args.entries){if(!e.name.trim()||e.name.length>200||e.unit.length>60||e.method.length>100||e.specimen!=='blood')throw new ConvexError('Invalid test name.');if(localStandard(e.name,e.unit))continue;const key=mappingKey(e);let row=await ctx.db.query('testNameMappings').withIndex('by_owner_key',q=>q.eq('ownerId',ownerId).eq('key',key)).first();if(row?.status==='pending'&&Date.now()-row.startedAt>120000){await ctx.db.patch('testNameMappings',row._id,{status:'failed',error:'Name matching did not finish; original result retained.'});row={...row,status:'failed'};}if(!row){const _id=await ctx.db.insert('testNameMappings',{...e,ownerId,key,status:'pending',startedAt:Date.now()});row=await ctx.db.get('testNameMappings',_id);if(row)fresh.push(row);}rows.push(row);}
- const runId=fresh.length?await ctx.db.insert('evaluationRuns',{sessionKey:args.sessionKey,ownerId,kind:'summary',reportIds:args.reportIds,engine:'OpenAI gpt-4.1-mini test-name matching',inputs:reports.map(r=>({reportId:r._id,storageId:r.storageId,name:r.name,contentType:r.contentType,contentHash:r.contentHash??null})),status:'running',startedAt:Date.now()}):null;
+ const runId=fresh.length?await ctx.db.insert('evaluationRuns',{sessionKey:args.sessionKey,ownerId,kind:'summary',reportIds:args.reportIds,engine:'OpenAI gpt-4.1-mini test-name matching',inputs:await Promise.all(reports.map(async r=>({reportId:r._id,storageId:await currentFile(ctx,r.storageId),name:r.name,contentType:r.contentType,contentHash:r.contentHash??null}))),status:'running',startedAt:Date.now()}):null;
  return {rows,fresh,runId};
 }});
 export const finish=internalMutation({args:{ids:v.array(v.id('testNameMappings')),matches:v.any(),error:v.optional(v.string())},returns:v.any(),handler:async(ctx,{ids,matches,error})=>{

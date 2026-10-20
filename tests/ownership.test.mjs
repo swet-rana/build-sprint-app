@@ -85,3 +85,10 @@ test('another browser reuses the owner’s numbering counter without changing re
  h.rows.set('counter',{_id:'counter',table:'reportCounters',ownerId:'account-a',sessionKey:h.sessionKey,nextSerial:8});
  await modules.reports.ensureNumbers._handler(h.ctx,{sessionKey:'b'.repeat(64)});assert.equal(h.rows.get('report').serial,7);assert.equal(h.rows.size,2);
 });
+
+test('browser callers cannot create or finish reserved server scan logs',async()=>{
+ const h=harness();h.report();const args={sessionKey:h.sessionKey,kind:'report-reading',reportIds:['report'],engine:'OpenAI fictional-model vision / page 1'};
+ await denied(modules.evaluations.begin._handler(h.ctx,args));
+ h.rows.set('server-run',{_id:'server-run',table:'evaluationRuns',ownerId:'account-a',sessionKey:h.sessionKey,status:'running',engine:args.engine});
+ await denied(modules.evaluations.owned._handler(h.ctx,{sessionKey:h.sessionKey,runId:'server-run'}));
+});

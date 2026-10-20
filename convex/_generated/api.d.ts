@@ -10,10 +10,13 @@
 
 import type * as auth from "../auth.js";
 import type * as evaluations from "../evaluations.js";
+import type * as filePrivacy from "../filePrivacy.js";
 import type * as fileRules from "../fileRules.js";
 import type * as http from "../http.js";
 import type * as originRules from "../originRules.js";
 import type * as ownership from "../ownership.js";
+import type * as privateFileRules from "../privateFileRules.js";
+import type * as privateFiles from "../privateFiles.js";
 import type * as profiles from "../profiles.js";
 import type * as reportDetails from "../reportDetails.js";
 import type * as reports from "../reports.js";
@@ -33,10 +36,13 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   evaluations: typeof evaluations;
+  filePrivacy: typeof filePrivacy;
   fileRules: typeof fileRules;
   http: typeof http;
   originRules: typeof originRules;
   ownership: typeof ownership;
+  privateFileRules: typeof privateFileRules;
+  privateFiles: typeof privateFiles;
   profiles: typeof profiles;
   reportDetails: typeof reportDetails;
   reports: typeof reports;

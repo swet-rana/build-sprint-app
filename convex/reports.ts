@@ -1,3 +1,4 @@
+import {currentFile} from './privateFiles';
 import {requireUser,assertOwner} from './ownership';
 import { internalMutation, internalQuery, query, mutation } from "./_generated/server";
 import { v, ConvexError } from "convex/values";
@@ -95,7 +96,7 @@ export const getOwned = internalQuery({
     if (!isSessionKey(sessionKey)) return null;
     const report = await ctx.db.get("reports", reportId);
     if (!report || report.ownerId !== ownerId || report.deleted) return null;
-    return { storageId: report.storageId, name: report.name, contentType: report.contentType };
+    return { storageId: await currentFile(ctx,report.storageId), name: report.name, contentType: report.contentType };
   },
 });
 

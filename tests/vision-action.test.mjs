@@ -27,6 +27,7 @@ function quotaContext({globalPages,legacy=[]}={}){
  const ctx={auth:{getUserIdentity:async()=>({subject:'user-a|session-a'})},db:{
   get:async(table,id)=>rows.get(id),
   query:table=>({withIndex(name,configure){
+   if(table==='filePrivacyCopies')return {unique:async()=>null};
    assert.equal(name,'by_day');const fields=[];const q={eq(field,value){fields.push([field,value]);return q;}};
    configure(q);assert.equal(fields[0][0],'day');
    return {first:async()=>globalPages===undefined?null:{_id:'app-day',pages:globalPages},take:async count=>{assert.equal(table,'visionDaily');assert.equal(count,401);return legacy.map(calls=>({calls}));}};

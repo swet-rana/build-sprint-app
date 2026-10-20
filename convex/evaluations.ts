@@ -1,3 +1,4 @@
+import {currentFile} from './privateFiles';
 import {requireUser,assertOwner} from './ownership';
 import {v,ConvexError} from 'convex/values';
 import {mutation,action,query,internalQuery,internalMutation} from './_generated/server';
@@ -9,17 +10,18 @@ export const begin=mutation({
  returns:v.id('evaluationRuns'),
  handler:async(ctx,args)=>{
   const ownerId=await requireUser(ctx);
+  if(/^OpenAI .* vision \/ page \d+$/.test(args.engine))throw new ConvexError('Not found');
   if(!isSessionKey(args.sessionKey)||args.reportIds.length<1||args.reportIds.length>10||args.engine.length>200)throw new ConvexError('Invalid evaluation request.');
   if(args.runKey){if(args.runKey.length>100)throw new ConvexError('Invalid retry key.');const existing=await ctx.db.query('evaluationRuns').withIndex('by_session_run',q=>q.eq('sessionKey',args.sessionKey).eq('runKey',args.runKey)).first();if(existing){assertOwner(existing,ownerId);return existing._id;}}
   const inputs=[];
-  for(const id of args.reportIds){const report=await ctx.db.get('reports',id);if(!report||report.ownerId!==ownerId||report.deleted)throw new ConvexError('Not found');inputs.push({reportId:id,storageId:report.storageId,name:report.name,contentType:report.contentType,contentHash:report.contentHash??null});}
+  for(const id of args.reportIds){const report=await ctx.db.get('reports',id);if(!report||report.ownerId!==ownerId||report.deleted)throw new ConvexError('Not found');inputs.push({reportId:id,storageId:await currentFile(ctx,report.storageId),name:report.name,contentType:report.contentType,contentHash:report.contentHash??null});}
   return ctx.db.insert('evaluationRuns',{...args,ownerId,inputs,status:'running',startedAt:Date.now()});
  }
 });
-export const owned=internalQuery({args:{sessionKey:v.string(),runId:v.id('evaluationRuns')},returns:v.union(v.literal('missing'),v.literal('running'),v.literal('completed')),handler:async(ctx,args)=>{const ownerId=await requireUser(ctx);const run=await ctx.db.get('evaluationRuns',args.runId);assertOwner(run,ownerId);return !isSessionKey(args.sessionKey)||run?.sessionKey!==args.sessionKey?'missing':run.status==='running'?'running':'completed';}});
+export const owned=internalQuery({args:{sessionKey:v.string(),runId:v.id('evaluationRuns')},returns:v.union(v.literal('missing'),v.literal('running'),v.literal('completed')),handler:async(ctx,args)=>{const ownerId=await requireUser(ctx);const run=await ctx.db.get('evaluationRuns',args.runId);assertOwner(run,ownerId);if(run&&/^OpenAI .* vision \/ page \d+$/.test(run.engine))throw new ConvexError('Not found');return !isSessionKey(args.sessionKey)||run?.sessionKey!==args.sessionKey?'missing':run.status==='running'?'running':'completed';}});
 export const complete=internalMutation({
- args:{sessionKey:v.string(),runId:v.id('evaluationRuns'),outputStorageId:v.optional(v.id('_storage')),error:v.optional(v.string())},returns:v.boolean(),
- handler:async(ctx,{sessionKey,runId,...result})=>{const run=await ctx.db.get('evaluationRuns',runId);if(!run||run.sessionKey!==sessionKey)throw new ConvexError('Evaluation not found.');if(run.status!=='running')return false;await ctx.db.patch('evaluationRuns',runId,{...result,status:result.error?'failed':'succeeded',finishedAt:Date.now()});return true;}
+ args:{sessionKey:v.string(),runId:v.id('evaluationRuns'),scanStorageIds:v.optional(v.array(v.id('_storage'))),outputStorageId:v.optional(v.id('_storage')),error:v.optional(v.string())},returns:v.boolean(),
+ handler:async(ctx,{sessionKey,runId,...result})=>{const run=await ctx.db.get('evaluationRuns',runId);if(!run||run.sessionKey!==sessionKey)throw new ConvexError('Evaluation not found.');if(run.status!=='running')return false;if(result.outputStorageId)result.outputStorageId=await currentFile(ctx,result.outputStorageId);if(result.scanStorageIds)result.scanStorageIds=await Promise.all(result.scanStorageIds.map(id=>currentFile(ctx,id)));await ctx.db.patch('evaluationRuns',runId,{...result,status:result.error?'failed':'succeeded',finishedAt:Date.now()});return true;}
 });
 export const finish=action({
  args:{sessionKey:v.string(),runId:v.id('evaluationRuns'),outputJson:v.optional(v.string()),error:v.optional(v.string())},returns:v.null(),
@@ -48,5 +50,5 @@ export const get=query({
 });
 
 export const output=internalQuery({args:{runId:v.id('evaluationRuns')},returns:v.union(v.id('_storage'),v.null()),handler:async(ctx,{runId})=>{
- const ownerId=await requireUser(ctx),run=await ctx.db.get('evaluationRuns',runId);assertOwner(run,ownerId);return run?.outputStorageId??null;
+ const ownerId=await requireUser(ctx),run=await ctx.db.get('evaluationRuns',runId);assertOwner(run,ownerId);return run?.outputStorageId?currentFile(ctx,run.outputStorageId):null;
 }});

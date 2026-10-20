@@ -1,3 +1,4 @@
+import {currentFile} from './privateFiles';
 import {requireUser,assertOwner} from './ownership';
 import {withoutPatientNames} from '../src/private-log.js';
 import {v,ConvexError} from 'convex/values';
@@ -39,7 +40,7 @@ export const reserve=internalMutation({args:{sessionKey:v.string(),readingId:v.i
  // Both counters are reserved in the same Convex transaction, before any provider IO.
  await ctx.db.patch('visionReadings',readingId,{pages:reading.pages+1});
  if(daily)await ctx.db.patch('visionAppDaily',daily._id,{pages:used+1});else await ctx.db.insert('visionAppDaily',{day,pages:used+1});
- return ctx.db.insert('evaluationRuns',{sessionKey,ownerId,kind:'report-reading',reportIds:[reportId],engine:`OpenAI ${VISION_MODEL} vision / page ${page}`,inputs:[{reportId,storageId:report.storageId,name:report.name,contentType:report.contentType,contentHash:report.contentHash??null}],status:'running',startedAt:Date.now()});
+ return ctx.db.insert('evaluationRuns',{sessionKey,ownerId,kind:'report-reading',reportIds:[reportId],engine:`OpenAI ${VISION_MODEL} vision / page ${page}`,inputs:[{reportId,storageId:await currentFile(ctx,report.storageId),name:report.name,contentType:report.contentType,contentHash:report.contentHash??null}],status:'running',startedAt:Date.now()});
 }});
 export const readArgs={sessionKey:v.string(),readingId:v.id('visionReadings'),reportId:v.id('reports'),page:v.number(),image:v.string(),ocrDiagnostics:v.optional(v.string()),imageMetadata:v.optional(v.object({width:v.number(),height:v.number(),sourceWidth:v.number(),sourceHeight:v.number(),fileType:v.string(),byteSize:v.number(),dataUrlCharacters:v.number()}))};
 // Retained for existing diagnostics; the application uses the durable job mutation.
@@ -73,6 +74,6 @@ export async function readPage(ctx:ActionCtx,{sessionKey,readingId,reportId,page
  async function save(outcome:object){
   const loggedRequest=request?{...request,input:[{role:'user',content:[{type:'input_text',text:VISION_PROMPT},{type:'input_image',storageId:imageStorageId,detail:'high'}]}]}:null;
   const outputStorageId=await ctx.storage.store(new Blob([JSON.stringify(withoutPatientNames({imageCheck,page,imageStorageId: imageStorageId??null,ocrDiagnostics:ocrDiagnostics?JSON.parse(ocrDiagnostics):null,request:loggedRequest,rawResponse:rawResponse??null,...outcome}))],{type:'application/json'}));
-  await ctx.runMutation(internal.evaluations.complete,{sessionKey,runId,outputStorageId,...('error' in outcome?{error:String(outcome.error)}:{})});
+  await ctx.runMutation(internal.evaluations.complete,{sessionKey,runId,outputStorageId,...(imageStorageId?{scanStorageIds:[imageStorageId]}:{}),...('error' in outcome?{error:String(outcome.error)}:{})});
  }
 }

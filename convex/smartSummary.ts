@@ -1,3 +1,4 @@
+import {privateBlob,currentFile} from './privateFiles';
 import {requireUser,assertOwner} from './ownership';
 import {v} from 'convex/values';
 import {action,internalQuery} from './_generated/server';
@@ -12,7 +13,7 @@ export const source=internalQuery({args:{sessionKey:v.string(),summaryKey:v.stri
  if(run)assertOwner(run,ownerId);
  if(!run||run.kind!=='summary'||run.status!=='succeeded'||!run.outputStorageId||run.engine!=='HealthStats comparison and summary renderer v1')return null;
  for(const id of run.reportIds){const report=await ctx.db.get('reports',id);assertOwner(report,ownerId);if(report?.deleted)return null;}
- return {storageId:run.outputStorageId,reportIds:run.reportIds};
+ return {storageId:await currentFile(ctx,run.outputStorageId),reportIds:run.reportIds};
 }});
 export const write=action({args:{sessionKey:v.string(),summaryKey:v.string()},returns:v.any(),handler:async(ctx,args):Promise<any>=>{
  await requireUser(ctx);
@@ -20,7 +21,7 @@ export const write=action({args:{sessionKey:v.string(),summaryKey:v.string()},re
  let runId,request:any,rawResponse:any,facts:any;
  try{
   if(!saved||!process.env.OPENAI_API_KEY)return {available:false};
-  const blob=await ctx.storage.get(saved.storageId);if(!blob||blob.size>8000000)return {available:false};const {comparison}=JSON.parse(await blob.text());
+  const blob=await privateBlob(ctx,saved.storageId);if(!blob||blob.size>8000000)return {available:false};const {comparison}=JSON.parse(await blob.text());
   if(!comparison?.reports?.every((report:any)=>saved.reportIds.includes(report.id))||new Set(comparison.reports.map((r:any)=>r.id)).size!==comparison.reports.length)return {available:false};
   facts=smartFacts(comparison);
   if(!facts.hits.length&&!facts.misses.length)return {available:true,hits:[],misses:[],questions:[],single:facts.single,stayed:facts.stayed,onlyInOneReport:facts.onlyInOneReport,totalHits:0,totalMisses:0,unclassified:facts.unclassified};

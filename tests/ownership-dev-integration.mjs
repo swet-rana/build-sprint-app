@@ -18,7 +18,7 @@ const upload=await fetch(site+'/reports/upload',{method:'POST',headers:{Authoriz
 async function open(token){return fetch(site+'/reports/open',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify({sessionKey,reportId})});}
 assert.equal((await open(a.token)).status,200);console.log('A opens own report: HTTP 200.');
 assert.equal((await open(b.token)).status,404);console.log('B opens A report with exact report id AND browser key: HTTP 404, Not found.');
-assert.equal((await open()).status,401);console.log('Anonymous opens A report: HTTP 401.');
+assert.equal((await open()).status,404);console.log('Anonymous opens A report: HTTP 404, Not found.');
 const listed=await b.client.query(api.reports.list,{sessionKey});assert(!listed.some(r=>r.id===reportId));console.log('B list using A browser key: A report absent.');
 async function notFound(operation){await assert.rejects(operation,error=>String(error).includes('Not found'));}
 await notFound(b.client.mutation(api.reports.setDeleted,{sessionKey,reportId,deleted:true}));console.log('B changes A report: Not found.');
@@ -29,7 +29,7 @@ await a.client.action(api.evaluations.finish,{sessionKey,runId,outputJson:'{"fic
 const evaluation=await a.client.query(api.evaluations.get,{sessionKey,runId});assert.equal(evaluation.status,'succeeded');
 assert.equal((await fetch(evaluation.outputUrl,{headers:{Authorization:`Bearer ${a.token}`}})).status,200);
 assert.equal((await fetch(evaluation.outputUrl,{headers:{Authorization:`Bearer ${b.token}`}})).status,404);
-assert.equal((await fetch(evaluation.outputUrl)).status,401);console.log('Evaluation output: A HTTP 200; B HTTP 404; anonymous HTTP 401.');
+assert.equal((await fetch(evaluation.outputUrl)).status,404);console.log('Evaluation output: A HTTP 200; B HTTP 404; anonymous HTTP 404.');
 await notFound(b.client.mutation(api.vision.begin,{sessionKey,reportIds:[reportId]}));console.log('B starts scan using A report: Not found.');
 await notFound(b.client.action(api.testMatching.match,{sessionKey,reportIds:[reportId],entries:[]}));console.log('B matches tests using A report: Not found.');
 const readingId=await a.client.mutation(api.vision.begin,{sessionKey,reportIds:[reportId]});

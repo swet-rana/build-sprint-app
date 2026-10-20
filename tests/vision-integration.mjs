@@ -14,9 +14,10 @@ import {mergeScanResults} from '../src/scan-results.js';
 import {execFileSync} from 'node:child_process';
 const url=nodeTestTarget('vision-integration.mjs','VISION_TEST_CONVEX_URL');
 const client=new ConvexHttpClient(url),sessionKey=randomBytes(32).toString('hex'),other=randomBytes(32).toString('hex'),site=url.replace('.cloud','.site');
+const credentials=await client.action(api.auth.signIn,{provider:'password',params:{flow:'signUp',email:`vision-${randomUUID()}@example.invalid`,password:randomUUID()+'Aa1!',name:'Fictional vision test'}});const token=credentials.tokens.token;client.setAuth(token);
 const bytes=await readFile(new URL('./fixtures/scan-filter-sample.pdf',import.meta.url));
 const form=new FormData();form.set('sessionKey',sessionKey);form.set('uploadId',randomUUID());form.set('file',new File([bytes],'fictional-27-page-scan.pdf',{type:'application/pdf'}));
-const uploaded=await fetch(`${site}/reports/upload`,{method:'POST',headers:{Origin:site},body:form});assert(uploaded.ok,await uploaded.clone().text());const reportId=(await uploaded.json()).reportId;
+const uploaded=await fetch(`${site}/reports/upload`,{method:'POST',headers:{Origin:site,Authorization:`Bearer ${token}`},body:form});assert(uploaded.ok,await uploaded.clone().text());const reportId=(await uploaded.json()).reportId;
 Object.assign(globalThis,{DOMMatrix,ImageData,Path2D});const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');const task=getDocument({data:new Uint8Array(bytes),useSystemFonts:true});let worker;
 try{
  const pdf=await task.promise;assert.equal(pdf.numPages,27);
@@ -39,10 +40,10 @@ try{
  assert.equal(result.date,'2026-07-15');assert.equal(result.patientName,'Sample Patient');
  assert.deepEqual(result.markers.map(m=>[m.name,m.value,m.unit]),[['Haemoglobin',13.2,'g/dL'],['C-reactive protein',3,'mg/L'],['Vitamin D',24,'ng/mL']]);
  assert.deepEqual(result.markers.map(m=>m.referenceText.replace(/\s/g,'')),['12-16','0-5','30-100']);assert(result.markers.every(m=>m.readPath==='vision'&&m.page===27));
- console.log('Real Convex/OpenAI vision returned the original values: haemoglobin 13.2 g/dL (12 - 16), CRP 3 mg/L (0 - 5), Vitamin D 24 ng/mL (30 - 100), report date 2026-07-15.');
+ console.log('Real Convex/OpenAI vision returned all fictional expected results; values omitted from output.');
  await assert.rejects(client.action(api.vision.read,{...args,sessionKey:other}));console.log('A different browser session cannot read this scan.');
  const production=url.includes('zealous-kiwi-423');
- const logs=JSON.parse(execFileSync(new URL('../node_modules/.bin/convex',import.meta.url).pathname,['run','--inline-query',`const rows=await ctx.db.query('evaluationRuns').withIndex('by_session',q=>q.eq('sessionKey',${JSON.stringify(sessionKey)})).take(20);return await Promise.all(rows.map(async r=>({...r,sessionKey:undefined,outputUrl:r.outputStorageId?await ctx.storage.getUrl(r.outputStorageId):null})));`,...(production?['--prod']:[])],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
- const saved=logs.find(r=>r.status==='succeeded');assert(saved?.outputUrl);let logged;for(let attempt=0;attempt<2;attempt++){try{logged=await(await fetch(saved.outputUrl)).json();break;}catch(error){if(attempt)throw error;console.log('Retrying the saved log download after a connection interruption.');}}assert(logged.imageStorageId);assert(logged.request);assert(logged.rawResponse);assert.deepEqual(logged.result,scan);console.log('The existing evaluationRuns log saved the page image, exact request, raw AI response and structured results.');
+ const logs=JSON.parse(execFileSync(new URL('../node_modules/.bin/convex',import.meta.url).pathname,['run','--inline-query',`return (await ctx.db.query('evaluationRuns').withIndex('by_session',q=>q.eq('sessionKey',${JSON.stringify(sessionKey)})).take(20)).map(r=>({id:r._id,status:r.status}));`,...(production?['--prod']:[])],{encoding:'utf8',stdio:['ignore','pipe','pipe']}));
+ const saved=logs.find(r=>r.status==='succeeded');assert(saved);const own=await client.query(api.evaluations.get,{sessionKey,runId:saved.id});assert(own.outputUrl);const logged=await(await fetch(own.outputUrl,{headers:{Authorization:`Bearer ${token}`}})).json();assert(logged.imageStorageId);assert(logged.request);assert(logged.rawResponse);assert.deepEqual(logged.result,scan);console.log('The owner-authenticated reading log retained its scan image and structured result.');
  console.log('Exactly one real AI vision call; all known values retain physical source page 27 and scan provenance.');
 }finally{await worker?.terminate();await task.destroy();await client.mutation(api.reports.setDeleted,{sessionKey,reportId,deleted:true});console.log('Fictional upload moved to its isolated session’s trash.');}
