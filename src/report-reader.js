@@ -1,3 +1,4 @@
+import {safeErrorMessage} from './safe-errors.js';
 import {confirmReportIdentity} from './identity-confirmation.js';
 import {visionPageQueue} from './vision-page-queue.js';
 import {identityFromItems} from './report-identity.js';
@@ -51,7 +52,7 @@ export async function readLabReport(blob,onProgress=()=>{},contentType=blob.type
    const identity=await confirmReportIdentity([{page:1,patientName:scan.patientName,reportDate:scan.reportDate}],options.confirmIdentity);
    const result=mergeScanResults([{page:1,result:scan}],null,1,[],identity);finishCoverage(coverage,result,[1],[{page:1}]);result.ocrDiagnostics=error.diagnostics?[error.diagnostics]:[];return result;
   }finally{canvas.width=canvas.height=0;}
- }catch(error){error.pageCoverage=coverage;throw error;}finally{await reader.close();}
+ }catch(error){const failure=Error(safeErrorMessage(error));for(const key of ['code','diagnostics','pageCoverage'])if(error[key]!==undefined)failure[key]=error[key];failure.pageCoverage=coverage;throw failure;}finally{await reader.close();}
 }
 export async function readLabPdf(blob,onProgress=()=>{},options={}){
  const task=getDocument({data:new Uint8Array(await blob.arrayBuffer()),isEvalSupported:false,useSystemFonts:true,disableFontFace:true});
@@ -107,7 +108,7 @@ export async function readLabPdf(blob,onProgress=()=>{},options={}){
      onProgress(n,pdf.numPages,nativeFallback.includes(n)?'Text fallback · AI vision':'Scan path · AI vision');
      await queueVision(canvas,n,error.diagnostics);queued=true;
     }else if(['NO_TEXT','NO_TABLE'].includes(error.code)){pages[n-1]={page:n,items:[]};unreadablePages.push(n);skipPage(coverage,n,error.message);}
-    else{const failure=Error(`Page ${n}: ${error.message}`);if(error.diagnostics)failure.diagnostics=error.diagnostics;throw failure;}
+    else{const failure=Error(`Page ${n}: ${safeErrorMessage(error)}`);if(error.diagnostics)failure.diagnostics=error.diagnostics;throw failure;}
    }finally{if(!queued)canvas.width=canvas.height=0;}
 
   }
@@ -131,7 +132,7 @@ export async function readLabPdf(blob,onProgress=()=>{},options={}){
   if(coverage)error.pageCoverage=coverage;
   if(error.name==='PasswordException')throw Error('This PDF is password-protected. Upload an unlocked copy.');
   if(error.name==='InvalidPDFException')throw Error('This PDF cannot be read. Upload another copy of the original.');
-  throw error;
+  const failure=Error(safeErrorMessage(error));for(const key of ['code','diagnostics','pageCoverage'])if(error[key]!==undefined)failure[key]=error[key];throw failure;
  }finally{await visionQueue.settle();await reader?.close();await task.destroy?.();}
 }
 

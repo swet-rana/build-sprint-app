@@ -1,3 +1,4 @@
+import {safeErrorMessage,parsePrivateJson} from './safe-errors.js';
 import {imageUrl} from './image-assets.js';
 import {pageCountLabel} from './report-page-count.js';
 import {reportCache} from './report-cache.js';
@@ -255,14 +256,14 @@ export function mountUploads(root, onReports = () => {}, onSummary = () => {}) {
     const additions = Array.from(input.files).flatMap(file => {
       const heic=isHeicPhoto(file);
       const error = heic?(file.size===0?'This file is empty. Choose another report.':file.size>MAX_FILE_SIZE?'This file is larger than 10 MB. Choose a smaller copy.':null):fileError(file.size, file.type);
-      if (error) { errors.push(`${file.name}: ${error}`); return []; }
+      if (error) { errors.push(error); return []; }
       return [{file, uploadId:crypto.randomUUID(), state:heic?'converting':'ready', message:heic?'Converting HEIC to JPEG on your device…':''}];
     });
     queue = [...queue.filter(item => item.state !== 'saved'), ...additions];
     input.value=''; renderQueue(); message(errors.join(' '), errors.length>0);
     for(const item of additions.filter(item=>item.state==='converting'))conversionChain=conversionChain.then(async()=>{
       try{item.file=await convertHeicUpload(item.file);item.state='ready';item.message='HEIC converted to JPEG on your device.';}
-      catch(error){item.state='error';item.message=error.message;item.conversionFailed=true;}
+      catch(error){item.state='error';item.message=safeErrorMessage(error);item.conversionFailed=true;}
       if(queue.includes(item))renderQueue();
     });
   });
@@ -277,12 +278,12 @@ export function mountUploads(root, onReports = () => {}, onSummary = () => {}) {
       const form = new FormData(); form.append('sessionKey', sessionKey); form.append('file',item.file); form.append('uploadId',item.uploadId);
       try {
         const response = await fetch(`${site}/reports/upload`, {method:'POST',headers:authHeaders(),body:form,signal:AbortSignal.timeout(120000)});
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'Upload failed. Try again.');
+        const result = parsePrivateJson(await response.text());
+        if (!response.ok) throw new Error(safeErrorMessage(result.error,'Upload failed. Try again.'));
         if(result.reportId){recentUploads.set(result.reportId,item.file);if(loaded)syncCachedReports();}
         item.state='saved'; item.message='Uploaded';
       } catch (error) {
-        item.state='error'; item.message=error.name==='TimeoutError' ? 'Upload timed out. Check your connection and try again.' : error.message === 'Failed to fetch' ? 'Connection lost. Check your connection and try again.' : error.message;
+        item.state='error'; item.message=error.name==='TimeoutError' ? 'Upload timed out. Check your connection and try again.' : error.message === 'Failed to fetch' ? 'Connection lost. Check your connection and try again.' : safeErrorMessage(error,'Upload failed. Try again. [upload_failed]');
       }
       renderQueue();
     }
@@ -306,7 +307,7 @@ export function mountUploads(root, onReports = () => {}, onSummary = () => {}) {
     try {
       await client.mutation(api.reports.setDeleted,{sessionKey,reportId,deleted});
       message(deleted?'Report deleted. You can restore it under Deleted reports.':'Report restored.');
-    } catch(error) {message(typeof error.data==='string'?error.data:'Could not update this report. Check your connection and the Convex update, then try again.',true);button.disabled=false;}
+    } catch(error) {message(safeErrorMessage(error,'Could not update this report. Check your connection and the Convex update, then try again.'),true);button.disabled=false;}
   });
   list.addEventListener('click', event => {
     const edit = event.target.closest('[data-edit-id]');

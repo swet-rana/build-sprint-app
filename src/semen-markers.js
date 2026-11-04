@@ -17,7 +17,7 @@ export function semenIdentity(name,unit,method=''){
  const identity=aliases.get(compact(name));if(!identity)return null;
  const normalizedUnit=String(unit??'').toLowerCase().replace(/\s/g,'');
  const allowed=identity.id==='volume'?normalizedUnit==='ml':identity.id==='concentration'?['million/ml','millions/ml','10^6/ml','x10^6/ml'].includes(normalizedUnit):identity.id==='total-count'?['million/ejaculate','millions/ejaculate','10^6/ejaculate','million','millions'].includes(normalizedUnit):normalizedUnit==='%';
- if(!allowed)throw Error(`Check ${identity.name}: the semen result unit is missing or unsupported.`);
- if(identity.id==='dfi'&&!String(method).trim())throw Error('DNA fragmentation results need a printed assay method before they can be compared.');
+ if(!allowed)throw Error('The semen result unit is missing or unsupported.');
+ if(identity.id==='dfi'&&!String(method).trim())throw Error('These results need a printed assay method before they can be compared.');
  return {key:`semen-${identity.id}${identity.id==='dfi'?'-'+compact(method):''}|${normalizedUnit}`,name:identity.name,rawName:String(name).trim(),specimen:'semen',method:String(method).trim()};
 }

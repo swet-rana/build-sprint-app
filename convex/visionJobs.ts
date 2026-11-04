@@ -1,3 +1,4 @@
+import {safeErrorMessage,safeErrorCode} from '../src/safe-errors.js';
 import {requireUser,assertOwner} from './ownership';
 import {v,ConvexError} from 'convex/values';
 import {mutation,query,internalMutation,internalAction} from './_generated/server';
@@ -34,7 +35,7 @@ async function enqueuePage(ctx:MutationCtx,args:any){
  if(previous&&(previous.status!=='failed'||!args.retry))return {jobId:previous._id,attempt:previous.attempt};
  const {retry,...request}=args,attempt=(previous?.attempt??0)+1;
  let jobId:Id<'visionJobs'>;
- if(previous){jobId=previous._id;await ctx.db.patch('visionJobs',jobId,{...request,status:'reading',attempt,startedAt:undefined,finishedAt:undefined,result:undefined,error:undefined});}
+ if(previous){jobId=previous._id;await ctx.db.patch('visionJobs',jobId,{...request,status:'reading',attempt,startedAt:undefined,finishedAt:undefined,result:undefined,error:undefined,errorCode:undefined});}
  else jobId=await ctx.db.insert('visionJobs',{...request,ownerId:reading.ownerId,status:'reading',attempt,createdAt:Date.now()});
  await ctx.scheduler.runAfter(0,internal.visionJobs.run,{jobId,attempt});
  // A killed/timed-out scheduled action must not leave the screen stuck forever.
@@ -71,13 +72,13 @@ export const claim=internalMutation({args:{jobId:v.id('visionJobs'),attempt:v.nu
 }});
 export const finish=internalMutation({args:{jobId:v.id('visionJobs'),attempt:v.number(),result:v.optional(scanValidator),error:v.optional(v.string())},returns:v.null(),handler:async(ctx,{jobId,attempt,result,error})=>{
  const job=await ctx.db.get('visionJobs',jobId);if(!job||job.attempt!==attempt||job.status!=='reading')return null;
- await ctx.db.patch('visionJobs',jobId,{status:error?'failed':'succeeded',...(result?{result}:{}),...(error?{error:error.slice(0,10000)}:{}),finishedAt:Date.now(),image:undefined,ocrDiagnostics:undefined});return null;
+ await ctx.db.patch('visionJobs',jobId,{status:error?'failed':'succeeded',...(result?{result}:{}),...(error?{error:safeErrorMessage(error),errorCode:safeErrorCode(error,'vision_read_failed')}:{}),finishedAt:Date.now(),image:undefined,ocrDiagnostics:undefined});return null;
 }});
 export const expire=internalMutation({args:{jobId:v.id('visionJobs'),attempt:v.number()},returns:v.null(),handler:async(ctx,{jobId,attempt})=>{
- const job=await ctx.db.get('visionJobs',jobId);if(job?.attempt===attempt&&job.status==='reading')await ctx.db.patch('visionJobs',jobId,{status:'failed',error:'Scheduled scan did not finish within three minutes.',finishedAt:Date.now(),image:undefined,ocrDiagnostics:undefined});return null;
+ const job=await ctx.db.get('visionJobs',jobId);if(job?.attempt===attempt&&job.status==='reading')await ctx.db.patch('visionJobs',jobId,{status:'failed',error:'Scheduled scan did not finish within three minutes.',errorCode:'vision_timeout',finishedAt:Date.now(),image:undefined,ocrDiagnostics:undefined});return null;
 }});
 export const run=internalAction({args:{jobId:v.id('visionJobs'),attempt:v.number()},returns:v.null(),handler:async(ctx,{jobId,attempt}):Promise<null>=>{
  const job=await ctx.runMutation(internal.visionJobs.claim,{jobId,attempt});if(!job)return null;
  try{const result=await readPage(ctx,job,jobId);await ctx.runMutation(internal.visionJobs.finish,{jobId,attempt,result});}
- catch(error){await ctx.runMutation(internal.visionJobs.finish,{jobId,attempt,error:error instanceof Error?error.message:String(error)});}return null;
+ catch(error){await ctx.runMutation(internal.visionJobs.finish,{jobId,attempt,error:safeErrorMessage(error)});}return null;
 }});

@@ -132,7 +132,7 @@ export function parseReport(pages,{identityForPages}={}){
  if(new Set(identities.map(p=>p.patientId||normalizePatient(p.patientName))).size>1)throw Error('This file contains records for different people. Upload a separate file for each person.');
  if(new Set(dates).size>1)throw Error('This file contains results from different dates. Upload each dated lab report separately.');
  const markers=new Map();
- for(const marker of candidates){const prior=markers.get(marker.key);if(prior&&prior.value!==marker.value)throw Error(`Conflicting values for ${marker.name} were found on different pages. Check the original before comparing.`);if(!prior)markers.set(marker.key,marker);}
+ for(const marker of candidates){const prior=markers.get(marker.key);if(prior&&prior.value!==marker.value)throw Error('Conflicting values were found on different pages. Check the original before comparing.');if(!prior)markers.set(marker.key,marker);}
  const excludedPages=pages.length-usedPages.size;
  if(excludedPages)warnings.push(`${excludedPages} of ${pages.length} pages were not used: attachments, unsupported results, notes, or pages without readable dated result tables.`);
  const kinds=new Set([...markers.values()].map(m=>m.specimen??'blood'));

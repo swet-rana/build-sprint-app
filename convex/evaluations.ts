@@ -1,3 +1,4 @@
+import {safeErrorMessage,safeErrorFields,parsePrivateJson,safeErrorCode} from '../src/safe-errors.js';
 import {currentFile} from './privateFiles';
 import {requireUser,assertOwner} from './ownership';
 import {v,ConvexError} from 'convex/values';
@@ -21,7 +22,7 @@ export const begin=mutation({
 export const owned=internalQuery({args:{sessionKey:v.string(),runId:v.id('evaluationRuns')},returns:v.union(v.literal('missing'),v.literal('running'),v.literal('completed')),handler:async(ctx,args)=>{const ownerId=await requireUser(ctx);const run=await ctx.db.get('evaluationRuns',args.runId);assertOwner(run,ownerId);if(run&&/^OpenAI .* vision \/ page \d+$/.test(run.engine))throw new ConvexError('Not found');return !isSessionKey(args.sessionKey)||run?.sessionKey!==args.sessionKey?'missing':run.status==='running'?'running':'completed';}});
 export const complete=internalMutation({
  args:{sessionKey:v.string(),runId:v.id('evaluationRuns'),scanStorageIds:v.optional(v.array(v.id('_storage'))),outputStorageId:v.optional(v.id('_storage')),error:v.optional(v.string())},returns:v.boolean(),
- handler:async(ctx,{sessionKey,runId,...result})=>{const run=await ctx.db.get('evaluationRuns',runId);if(!run||run.sessionKey!==sessionKey)throw new ConvexError('Evaluation not found.');if(run.status!=='running')return false;if(result.outputStorageId)result.outputStorageId=await currentFile(ctx,result.outputStorageId);if(result.scanStorageIds)result.scanStorageIds=await Promise.all(result.scanStorageIds.map(id=>currentFile(ctx,id)));await ctx.db.patch('evaluationRuns',runId,{...result,status:result.error?'failed':'succeeded',finishedAt:Date.now()});return true;}
+ handler:async(ctx,{sessionKey,runId,...result})=>{const run=await ctx.db.get('evaluationRuns',runId);if(!run||run.sessionKey!==sessionKey)throw new ConvexError('Evaluation not found.');if(run.status!=='running')return false;if(result.error!==undefined)result.error=safeErrorMessage(result.error);if(result.outputStorageId)result.outputStorageId=await currentFile(ctx,result.outputStorageId);if(result.scanStorageIds)result.scanStorageIds=await Promise.all(result.scanStorageIds.map(id=>currentFile(ctx,id)));await ctx.db.patch('evaluationRuns',runId,{...result,...(result.error?{errorCode:safeErrorCode(result.error,'evaluation_failed')}:{}),status:result.error?'failed':'succeeded',finishedAt:Date.now()});return true;}
 });
 export const finish=action({
  args:{sessionKey:v.string(),runId:v.id('evaluationRuns'),outputJson:v.optional(v.string()),error:v.optional(v.string())},returns:v.null(),
@@ -31,10 +32,10 @@ export const finish=action({
   if(ownership==='missing')throw new ConvexError('Not found');
   if(ownership==='completed')return null;
   if(outputJson===undefined&&error===undefined)throw new ConvexError('Provide an output or an error.');
-  if(outputJson!==undefined)JSON.parse(outputJson);
-  const outputStorageId=outputJson===undefined?undefined:await ctx.storage.store(new Blob([outputJson],{type:'application/json'}));
-  try{const saved=await ctx.runMutation(internal.evaluations.complete,{sessionKey,runId,...(outputStorageId?{outputStorageId}:{}),...(error!==undefined?{error:error.slice(0,10000)||'Unknown error'}:{})});if(!saved&&outputStorageId)await ctx.storage.delete(outputStorageId);return null;}
-  catch(failure){if(outputStorageId)await ctx.storage.delete(outputStorageId);throw failure;}
+  const parsedOutput=outputJson===undefined?undefined:parsePrivateJson(outputJson,'evaluation_parse_failed');
+  const outputStorageId=outputJson===undefined?undefined:await ctx.storage.store(new Blob([JSON.stringify(safeErrorFields(parsedOutput))],{type:'application/json'}));
+  try{const saved=await ctx.runMutation(internal.evaluations.complete,{sessionKey,runId,...(outputStorageId?{outputStorageId}:{}),...(error!==undefined?{error:safeErrorMessage(error)}:{})});if(!saved&&outputStorageId)await ctx.storage.delete(outputStorageId);return null;}
+  catch(failure){if(outputStorageId)await ctx.storage.delete(outputStorageId);throw new ConvexError(safeErrorMessage(failure,'Evaluation logging failed. [evaluation_log_failed]'));}
  }
 });
 
@@ -45,7 +46,7 @@ export const get=query({
   const ownerId=await requireUser(ctx);
   const run=await ctx.db.get('evaluationRuns',runId);
   assertOwner(run,ownerId);if(!run)throw new ConvexError('Not found');
-  return {kind:run.kind,status:run.status,reportIds:run.reportIds,startedAt:run.startedAt,...(run.finishedAt!==undefined?{finishedAt:run.finishedAt}:{}),outputUrl:run.outputStorageId?`${process.env.CONVEX_SITE_URL}/evaluations/output?runId=${run._id}`:null,...(run.error!==undefined?{error:run.error}:{})};
+  return {kind:run.kind,status:run.status,reportIds:run.reportIds,startedAt:run.startedAt,...(run.finishedAt!==undefined?{finishedAt:run.finishedAt}:{}),outputUrl:run.outputStorageId?`${process.env.CONVEX_SITE_URL}/evaluations/output?runId=${run._id}`:null,...(run.error!==undefined?{error:safeErrorMessage(run.error)}:{})};
  }
 });
 

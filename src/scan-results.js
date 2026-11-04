@@ -16,9 +16,9 @@ export function mergeScanResults(scans,native,pageCount,identityPages=[],confirm
    if(!row.readable||row.value===null){result.unreadable.push({name:isAdditionalSpecimen(scan.reportKind)?`${scan.reportKind==='urine'?'Urine':'Stool'} · ${row.name}`:row.name,...(isAdditionalSpecimen(scan.reportKind)?{rawName:row.name,specimen:scan.reportKind}:{}),value:null,page,reason:'Unreadable in scan'});continue;}
    if(isAdditionalSpecimen(scan.reportKind)){
     const marker=specimenMarker(scan.reportKind,row.name,row.value,row.unit,row.referenceRange,{page,sourceTop:row.sourceTop??undefined,readPath:'vision'});
-    if(marker){const prior=result.markers.find(m=>m.key===marker.key);if(prior&&prior.value!==marker.value)throw Error(`Conflicting ${marker.name} values were read in this file. Check the original.`);if(!prior)result.markers.push(marker);}continue;
+    if(marker){const prior=result.markers.find(m=>m.key===marker.key);if(prior&&prior.value!==marker.value)throw Error('Conflicting values were read in this file. Check the original.');if(!prior)result.markers.push(marker);}continue;
    }
-   if(!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(row.value))throw Error(`Page ${page}: ${row.name} has an unclear numeric value. Check the original scan.`);
+   if(!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(row.value))throw Error(`Page ${page}: A result has an unclear numeric value. Check the original scan.`);
    const value=Number(row.value.replaceAll(',',''));if(!Number.isFinite(value))throw Error('The scan reader returned an invalid numeric value.');
    const unitlessRatio=scan.reportKind==='blood'&&/\bratio\b/i.test(row.name)&&/^(?:[-–—])?$/.test((row.unit??'').trim());
    const unit=unitlessRatio?'':row.unit??'',identity=scan.reportKind==='semen'?semenIdentity(row.name,unit,''):testIdentity(row.name,unit);
@@ -28,7 +28,7 @@ export function mergeScanResults(scans,native,pageCount,identityPages=[],confirm
    // New unitless scan results must instead compare only with other empty units.
    if(unitlessRatio)identity.key=identity.key.split('|')[0]+'|';
    const prior=result.markers.find(m=>m.key===identity.key);
-   if(prior&&prior.value!==value)throw Error(`Conflicting ${row.name} values were read in this file. Check the original.`);
+   if(prior&&prior.value!==value)throw Error('Conflicting values were read in this file. Check the original.');
    if(!prior)result.markers.push({...identity,value,unit,referenceText:row.referenceRange??'Not readable in scan',page,sourceTop:row.sourceTop??undefined,sourceText:`${row.name} ${row.value} ${unit}`,readPath:'vision'});
   }
   if(scan.tests.some(row=>row.readable&&row.value!==null)&&!result.usedPages.includes(page))result.usedPages.push(page);

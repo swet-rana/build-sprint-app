@@ -1,3 +1,4 @@
+import {safeErrorFields} from '../src/safe-errors.js';
 import {privateBlob,currentFile} from './privateFiles';
 import {requireUser,assertOwner} from './ownership';
 import {v} from 'convex/values';
@@ -36,7 +37,7 @@ export const write=action({args:{sessionKey:v.string(),summaryKey:v.string()},re
   const result={available:true,hits:attach('hits'),misses:attach('misses'),questions:reply.questions,single:facts.single,stayed:facts.stayed,onlyInOneReport:facts.onlyInOneReport,totalHits:facts.totalHits,totalMisses:facts.totalMisses,unclassified:facts.unclassified};
   const outputStorageId=await ctx.storage.store(new Blob([JSON.stringify({request,rawResponse,result})],{type:'application/json'}));await ctx.runMutation(internal.evaluations.complete,{sessionKey:args.sessionKey,runId,outputStorageId});return result;
  }catch{
-  if(runId)try{const outputStorageId=await ctx.storage.store(new Blob([JSON.stringify({request:request??null,rawResponse:rawResponse??null,error:'Smart summary unavailable right now'})],{type:'application/json'}));await ctx.runMutation(internal.evaluations.complete,{sessionKey:args.sessionKey,runId,outputStorageId,error:'Smart summary unavailable right now'});}catch{}
+  if(runId)try{const outputStorageId=await ctx.storage.store(new Blob([JSON.stringify(safeErrorFields({request:request??null,rawResponse:rawResponse??null,error:'Smart summary unavailable right now'}))],{type:'application/json'}));await ctx.runMutation(internal.evaluations.complete,{sessionKey:args.sessionKey,runId,outputStorageId,error:'Smart summary unavailable right now'});}catch{}
   return {available:false};
  }
 }});

@@ -85,7 +85,7 @@ for(const kind of ['fertility','blood','semen','crosslab','scanned','mixed','blu
    assert.equal(root.querySelector('#retry-summary').hidden,false);
    assert.equal(root.querySelector('[data-reading-status="failed"]').querySelector('.reading-file-error').textContent.includes('could not be read'),true);
    if(kind==='confidence-partial'){
-    assert(root.querySelector('#reading-failures').textContent.includes('low-confidence-scan.pdf'));
+    assert(root.querySelector('#reading-failures').textContent.includes('Report #'));assert(!root.querySelector('#reading-failures').textContent.includes('low-confidence-scan.pdf'));
     assert(root.querySelector('#reading-failures').textContent.includes('too unclear'));
     assert.deepEqual([...root.querySelectorAll('.values .result-value')].map(e=>e.textContent),expected.values);
     assert.equal(failed.error.diagnostics.threshold,80);assert.equal(failed.error.diagnostics.page,1);

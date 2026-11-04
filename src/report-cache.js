@@ -1,3 +1,4 @@
+import {safeErrorMessage,parsePrivateJson} from './safe-errors.js';
 import {authHeaders,signedInOwner} from './auth-client.js';
 // Keep private originals and successful readings in this browser, scoped to
 // the Convex deployment and the existing browser-local report access key.
@@ -95,7 +96,7 @@ export function reportCache(site,sessionKey){
  const scope=JSON.stringify([site,sessionKey,owner]);
  if(!instances.has(scope))instances.set(scope,createReportCache({scope,download:async report=>{
   const response=await fetch(`${site}/reports/open`,{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({sessionKey,reportId:report.id}),signal:AbortSignal.timeout(60000)});
-  if(!response.ok){const result=await response.json();throw Error(result.error||'Could not open this report. Try again.');}
+  if(!response.ok){const result=parsePrivateJson(await response.text());throw Error(safeErrorMessage(result.error,'Could not open this report. Try again.'));}
   return response.blob();
  }}));
  return instances.get(scope);

@@ -31,7 +31,7 @@ export async function normalizeReportTests(reports,resolve){
    const factor=conversionFactor(standard.id,marker.unit);
    if(factor===null){markers.push(marker);warnings.push(`${entry.name}: ${marker.unit} cannot be safely converted to ${standard.unit}; original result retained.`);continue;}
    const converted={...marker,key:`${standard.id}|${unitIdentity(standard.unit)}`,name:standard.name,unit:standard.unit,value:scaled(marker.value,factor),referenceText:convertedRange(marker.referenceText,factor),original:{name:entry.name,value:marker.value,unit:marker.unit,referenceText:marker.referenceText},conversionFactor:factor,...(cached?.mappingId?{mappingId:cached.mappingId}:{})};
-   const prior=markers.find(m=>m.key===converted.key);if(prior&&prior.value!==converted.value)throw Error(`Conflicting ${standard.name} values remain after name matching. Check the originals.`);
+   const prior=markers.find(m=>m.key===converted.key);if(prior&&prior.value!==converted.value)throw Error('Conflicting values remain after name matching. Check the originals.');
    if(!prior)markers.push(converted);
   }
   return {...report,markers,warnings};

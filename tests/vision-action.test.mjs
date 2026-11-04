@@ -13,7 +13,7 @@ test('The server action stops on provider failure and saves its raw request, res
  try{
   await assert.rejects(read._handler(ctx,{sessionKey:'a'.repeat(64),readingId:'fake',reportId:'fake',page:1,image:'data:image/jpeg;base64,/9j/AA==',ocrDiagnostics:JSON.stringify(diagnostics)}),/API 429/);
   assert.equal(reserved,1);assert.equal(records.length,1);assert.match(records[0].error,/API 429/);
-  const saved=JSON.parse(await blobs.at(-1).text());assert.deepEqual(saved.ocrDiagnostics,diagnostics);assert.deepEqual(saved.rawResponse,{error:{message:'fictional upstream failure'}});assert(saved.request.input[0].content[0].text.includes('Never guess'));assert.equal(saved.request.input[0].content[1].storageId,'fictional-storage-1');assert(!JSON.stringify(saved).includes('fictional-test-key'));
+  const saved=JSON.parse(await blobs.at(-1).text());assert.deepEqual(saved.ocrDiagnostics,diagnostics);assert.deepEqual(saved.rawResponse,{error:'Report could not be read. Try again. [report_read_failed]'});assert(saved.request.input[0].content[0].text.includes('Never guess'));assert.equal(saved.request.input[0].content[1].storageId,'fictional-storage-1');assert(!JSON.stringify(saved).includes('fictional-test-key'));
   const before=reserved;await assert.rejects(read._handler(ctx,{sessionKey:'a'.repeat(64),readingId:'fake',reportId:'fake',page:1,image:'data:image/jpeg;base64,'+'a'.repeat(750000)}),/too large/);assert.equal(reserved,before);
  }finally{globalThis.fetch=previousFetch;if(previousKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previousKey;}
 });

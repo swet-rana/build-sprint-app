@@ -1,3 +1,4 @@
+import {safeErrorMessage,safeErrorFields,parsePrivateJson} from '../src/safe-errors.js';
 import {currentFile} from './privateFiles';
 import {requireUser,assertOwner} from './ownership';
 import {withoutPatientNames} from '../src/private-log.js';
@@ -47,7 +48,7 @@ export const readArgs={sessionKey:v.string(),readingId:v.id('visionReadings'),re
 export const read=action({args:readArgs,returns:scanValidator,handler:async(ctx,args)=>{await requireUser(ctx);return readPage(ctx,args);}});
 export async function readPage(ctx:ActionCtx,{sessionKey,readingId,reportId,page,image,ocrDiagnostics,imageMetadata}:any,jobId?:Id<'visionJobs'>):Promise<any>{
  if(!process.env.OPENAI_API_KEY)throw new ConvexError('Scan reading is unavailable: the server API key is missing.');
- const payload=image.split(',')[1]??'',imageCheck={page,width:imageMetadata?.width??null,height:imageMetadata?.height??null,fileType:image.match(/^data:([^;,]+)/)?.[1]??'invalid',byteSize:Math.max(0,Math.floor(payload.length*3/4)-(payload.endsWith('==')?2:payload.endsWith('=')?1:0)),dataUrlCharacters:image.length};
+ const payload=image.split(',')[1]??'',imageCheck={page,width:imageMetadata?.width??null,height:imageMetadata?.height??null,fileType:image.startsWith('data:image/jpeg;base64,')?'image/jpeg':'invalid',byteSize:Math.max(0,Math.floor(payload.length*3/4)-(payload.endsWith('==')?2:payload.endsWith('=')?1:0)),dataUrlCharacters:image.length};
  const rejected=image.length>750000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image);
  console.info('Scan image check',{...imageCheck,rejected,rule:'image.length>750000 || !/^data:image\\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image)'});
  if(rejected){
@@ -56,7 +57,7 @@ export async function readPage(ctx:ActionCtx,{sessionKey,readingId,reportId,page
   throw new ConvexError(error);
  }
  const bytes=Uint8Array.from(atob(image.split(',')[1]),c=>c.charCodeAt(0));if(!matchesFileType(bytes,'image/jpeg'))throw new ConvexError('Invalid scan image.');
- if(ocrDiagnostics&&(ocrDiagnostics.length>100000||!JSON.parse(ocrDiagnostics)))throw new ConvexError('Invalid OCR details.');
+ if(ocrDiagnostics&&(ocrDiagnostics.length>100000||!parsePrivateJson(ocrDiagnostics,'ocr_details_parse_failed')))throw new ConvexError('Invalid OCR details.');
  const runId=await ctx.runMutation(internal.vision.reserve,{sessionKey,readingId,reportId,page,...(jobId?{jobId}:{})});
  let imageStorageId:Id<"_storage">|undefined,rawResponse:any,request:any,validationFailed=false,providerFailed=false;
  try{
@@ -68,12 +69,12 @@ export async function readPage(ctx:ActionCtx,{sessionKey,readingId,reportId,page
   if(rawResponse.status!=='completed')throw Error('Scan reading stopped: the AI service did not finish this page. Try again.');
   const text=rawResponse.output?.flatMap((item:any)=>item.content??[]).filter((part:any)=>part.type==='output_text').map((part:any)=>part.text).join('');
   if(!text)throw Error('Scan reading stopped: the AI service returned no readable results. Upload a clearer copy.');
-  let result;try{result=validateScan(JSON.parse(text),page);}catch(error){validationFailed=true;throw error;}
+  let result;try{result=validateScan(parsePrivateJson(text,'vision_parse_failed'),page);}catch(error){validationFailed=true;throw error;}
   await save({result});return result;
- }catch(error){const message=error instanceof Error?error.message:'Unknown scan reading error';await save({error:message});throw new ConvexError(validationFailed?`We couldn't read some rows on page ${page}`:message.startsWith('Scan reading stopped:')?message:providerFailed?'Scan reading stopped: the AI service failed. Try again later.':'The server could not finish this page. Try again.');}
+ }catch(error){const message=safeErrorMessage(error,validationFailed?`We couldn't read some rows on page ${page}`:providerFailed?'Scan reading stopped: the AI service failed. Try again later.':'The server could not finish this page. Try again.');await save({error:message});throw new ConvexError(validationFailed?`We couldn't read some rows on page ${page}`:message.startsWith('Scan reading stopped:')?message:providerFailed?'Scan reading stopped: the AI service failed. Try again later.':'The server could not finish this page. Try again.');}
  async function save(outcome:object){
   const loggedRequest=request?{...request,input:[{role:'user',content:[{type:'input_text',text:VISION_PROMPT},{type:'input_image',storageId:imageStorageId,detail:'high'}]}]}:null;
-  const outputStorageId=await ctx.storage.store(new Blob([JSON.stringify(withoutPatientNames({imageCheck,page,imageStorageId: imageStorageId??null,ocrDiagnostics:ocrDiagnostics?JSON.parse(ocrDiagnostics):null,request:loggedRequest,rawResponse:rawResponse??null,...outcome}))],{type:'application/json'}));
+  const outputStorageId=await ctx.storage.store(new Blob([JSON.stringify(safeErrorFields(withoutPatientNames({imageCheck,page,imageStorageId: imageStorageId??null,ocrDiagnostics:ocrDiagnostics?parsePrivateJson(ocrDiagnostics,'ocr_details_parse_failed'):null,request:loggedRequest,rawResponse:rawResponse??null,...outcome})))],{type:'application/json'}));
   await ctx.runMutation(internal.evaluations.complete,{sessionKey,runId,outputStorageId,...(imageStorageId?{scanStorageIds:[imageStorageId]}:{}),...('error' in outcome?{error:String(outcome.error)}:{})});
  }
 }

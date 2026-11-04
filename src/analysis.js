@@ -1,3 +1,4 @@
+import {safeErrorMessage} from './safe-errors.js';
 import {signedInOwner} from './auth-client.js';
 import {reportPageDetails,pageDetailLine} from './report-page-details.js';
 import {reportInclusion,inclusionPageList} from './report-inclusion.js';
@@ -222,11 +223,11 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
     }catch(error){
      pageReadReports.set(file.id,{pageCount:file.pageCount,scanCoverage:error.pageCoverage,unavailable:true});
      if(error.message.includes(VISION_FAILURE)){error.message=VISION_FAILURE;error.code='VISION_STOP';}
-     if(error.pageCoverage){const failedPage=error.message.match(/^Page (\d+):/i);if(failedPage&&!scanFailureReasons.has(file.id))scanFailureReasons.set(file.id,{page:Number(failedPage[1]),reason:error.message.replace(/^Page \d+:\s*/i,''),pages:[Number(failedPage[1])]});await includeTextPages(file,error.pageCoverage);scanCoverage.set(file.id,error.pageCoverage);showCoverage();}
+     if(error.pageCoverage){const failedPage=error.message.match(/^Page (\d+):/i);if(failedPage&&!scanFailureReasons.has(file.id))scanFailureReasons.set(file.id,{page:Number(failedPage[1]),reason:safeErrorMessage(error).replace(/^Page \d+:\s*/i,''),pages:[Number(failedPage[1])]});await includeTextPages(file,error.pageCoverage);scanCoverage.set(file.id,error.pageCoverage);showCoverage();}
      showCoverage();
      await logger.finish(readingRun,null,error);
-     const reason=dailyRetryAt>Date.now()?dailyVisionMessage(dailyRetryAt):error.name==='TimeoutError'?'The file took too long to download. Try again.':error.message==='Failed to fetch'?'Could not download the file. Check your connection and try again.':error.message.includes('confidently')?'The scan is too unclear to read safely. Upload a clearer copy.':error.message.includes('No supported dated')?'Could not find a readable, dated test results table.':error.message;
-     failures.push({reportId:file.id,fileName:file.name,error:error.message,message:`Report #${file.serial} (${file.name}) could not be read: ${reason}`});showFailures();
+     const reason=dailyRetryAt>Date.now()?dailyVisionMessage(dailyRetryAt):error.name==='TimeoutError'?'The file took too long to download. Try again.':error.message==='Failed to fetch'?'Could not download the file. Check your connection and try again.':error.message.includes('confidently')?'The scan is too unclear to read safely. Upload a clearer copy.':error.message.includes('No supported dated')?'Could not find a readable, dated test results table.':safeErrorMessage(error);
+     failures.push({reportId:file.id,error:safeErrorMessage(error),message:`Report #${file.serial} could not be read: ${reason}`});showFailures();
      if(error.code==='VISION_STOP')throw error;
     }
    }
@@ -255,7 +256,7 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
     heading.focus({preventScroll:true});
     heading.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});
    }
-  }catch(error){finishVisionReading(ids,true);await logger.finish(summaryRun,null,error);message(error.name==='TimeoutError'?'A report took too long to download. Check your connection and try Prepare summary again.':error.message==='Failed to fetch'?'Could not read the report. Check your connection and try again.':error.message,true);}
+  }catch(error){finishVisionReading(ids,true);await logger.finish(summaryRun,null,error);message(error.name==='TimeoutError'?'A report took too long to download. Check your connection and try Prepare summary again.':error.message==='Failed to fetch'?'Could not read the report. Check your connection and try again.':safeErrorMessage(error),true);}
   finally{busy=false;removedForIdentity.clear();setBusyControls();button.innerHTML='Prepare summary <span aria-hidden="true">→</span>';}
  }
  root.querySelector('#analysis-form').addEventListener('submit',event=>{event.preventDefault();prepare({retryFailed:true});});

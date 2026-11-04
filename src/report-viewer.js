@@ -103,6 +103,6 @@ export async function openReportViewer({name, load, page = 1, sourceTop, sourceN
       photo.addEventListener('load',async()=>{if(closed)return;fitScanPage(documentPage,photo.naturalWidth);let bounds;if(scannedSource){const canvas=document.createElement('canvas'),scale=Math.min(1,2400/Math.max(photo.naturalWidth,photo.naturalHeight));canvas.width=Math.round(photo.naturalWidth*scale);canvas.height=Math.round(photo.naturalHeight*scale);canvas.getContext('2d').drawImage(photo,0,0,canvas.width,canvas.height);bounds=await scanBounds(canvas);canvas.width=canvas.height=0;}if(!closed)showSource(documentPage,bounds);});status.hidden=true;
     }
   } catch(error) {
-    if(!closed){status.hidden=false;status.textContent=error.message==='Failed to fetch'?'Could not open the report. Check your connection and try again.':`Could not open the report. ${error.message}`;}
+    if(!closed){status.hidden=false;status.textContent=error.message==='Failed to fetch'?'Could not open the report. Check your connection and try again.':'Could not open the report. Try again. [report_open_failed]' ;}
   }
 }

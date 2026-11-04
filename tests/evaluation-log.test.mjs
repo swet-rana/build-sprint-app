@@ -20,13 +20,13 @@ test('offline begin and finish survive logger recreation and save once after rec
  const id=await first.begin('summary',['report'],'summary v1');await first.finish(id,{html:'Full summary',missing:null});first.dispose();
  assert.equal((await store.list()).length,1);assert.equal(finishes.length,0);
  online=true;const reopened=createEvaluationLogger(client,'session',assert.fail,options(store));await reopened.flush();await reopened.flush();
- assert.equal(starts.length,1);assert.equal(finishes.length,1);assert.equal(JSON.parse(finishes[0].outputJson).html,'Full summary');assert.deepEqual(await store.list(),[]);assert(failures.includes('Offline'));reopened.dispose();
+ assert.equal(starts.length,1);assert.equal(finishes.length,1);assert.equal(JSON.parse(finishes[0].outputJson).html,'Full summary');assert.deepEqual(await store.list(),[]);assert(failures.includes('Evaluation logging failed. [evaluation_log_failed]'));reopened.dispose();
 });
-test('failed finish retries its original server run and preserves errors',async()=>{
+test('failed finish retries its original server run and sanitizes unknown errors',async()=>{
  const store=memoryRetryStore();let starts=0,online=false;const actions=[];
  const logger=createEvaluationLogger({mutation:async()=>{starts++;return 'existing-run';},action:async(ref,args)=>{if(!online)throw Error('Offline');actions.push(args);}},'session',()=>{},options(store));
  const id=await logger.begin('report-reading',['report'],'reader');await logger.finish(id,null,new Error('Unreadable PDF'));online=true;await logger.flush();
- assert.equal(starts,1);assert.equal(actions[0].runId,'existing-run');assert.equal(actions[0].error,'Unreadable PDF');assert.equal(actions[0].outputJson,undefined);assert.deepEqual(await store.list(),[]);logger.dispose();
+ assert.equal(starts,1);assert.equal(actions[0].runId,'existing-run');assert.equal(actions[0].error,'Report could not be read. Try again. [report_read_failed]');assert.equal(actions[0].outputJson,undefined);assert.deepEqual(await store.list(),[]);logger.dispose();
 });
 test('retry delay increases to one minute and another session’s jobs stay untouched',async()=>{
  const store=memoryRetryStore(),delays=[];await store.put({id:'other',sessionKey:'different',kind:'summary',reportIds:['private'],engine:'test'});

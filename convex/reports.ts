@@ -1,3 +1,4 @@
+import {safeErrorMessage} from '../src/safe-errors.js';
 import {currentFile} from './privateFiles';
 import {requireUser,assertOwner} from './ownership';
 import { internalMutation, internalQuery, query, mutation } from "./_generated/server";
@@ -53,7 +54,7 @@ export const updateDetails = mutation({
     if (onlyIfMissing && report.details) return null;
     let cleaned;
     try { cleaned = cleanDetails(details); }
-    catch (error) { throw new ConvexError(error instanceof Error ? error.message : "Check the report details."); }
+    catch (error) { throw new ConvexError(safeErrorMessage(error,"Check the report details.")); }
     await ctx.db.patch("reports", reportId, { details: cleaned });
     return null;
   },
