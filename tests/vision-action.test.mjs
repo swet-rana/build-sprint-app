@@ -28,12 +28,13 @@ function quotaContext({globalPages,legacy=[]}={}){
   get:async(table,id)=>rows.get(id),
   query:table=>({withIndex(name,configure){
    if(table==='filePrivacyCopies')return {unique:async()=>null};
+   if(table==='aiUserDaily'){assert.equal(name,'by_owner_day');const fields=[],q={eq(field,value){fields.push([field,value]);return q;}};configure(q);return {first:async()=>[...rows.values()].find(row=>row.table===table&&fields.every(([field,value])=>row[field]===value))??null};}
    assert.equal(name,'by_day');const fields=[];const q={eq(field,value){fields.push([field,value]);return q;}};
    configure(q);assert.equal(fields[0][0],'day');
    return {first:async()=>globalPages===undefined?null:{_id:'app-day',pages:globalPages},take:async count=>{assert.equal(table,'visionDaily');assert.equal(count,401);return legacy.map(calls=>({calls}));}};
   }}),
   patch:async(table,id,change)=>{writes.push({table,id,change});if(table==='visionAppDaily')globalPages=change.pages;else Object.assign(rows.get(id),change);},
-  insert:async(table,value)=>{writes.push({table,value});if(table==='visionAppDaily'){globalPages=value.pages;return 'app-day';}return `evaluation-${writes.length}`;},
+  insert:async(table,value)=>{writes.push({table,value});if(table==='visionAppDaily'){globalPages=value.pages;return 'app-day';}const id=`${table}-${writes.length}`;if(table==='aiUserDaily')rows.set(id,{...value,_id:id,table});return id;},
  }};
  return {ctx,rows,writes,sessions,usage:()=>globalPages,args:i=>({sessionKey:sessions[i],readingId:`reading-${i}`,reportId:`report-${i}`,page:1})};
 }

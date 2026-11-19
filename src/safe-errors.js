@@ -1,5 +1,6 @@
+import {USER_AI_LIMIT_MESSAGE} from './ai-user-limit.js';
 // Exact, fixed wording only. Never return an arbitrary exception or provider payload.
-const messages=new Set([
+const messages=new Set([USER_AI_LIMIT_MESSAGE,
  "A replacement failed final verification.",
  "Name matching failed; original results retained. [matching_failed]",
  "Evaluation logging failed. [evaluation_log_failed]",

@@ -1,3 +1,4 @@
+import {USER_AI_LIMIT_MESSAGE} from './ai-user-limit.js';
 import {safeErrorMessage} from './safe-errors.js';
 import {signedInOwner} from './auth-client.js';
 import {reportPageDetails,pageDetailLine} from './report-page-details.js';
@@ -72,7 +73,7 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
  root.innerHTML=`<form id="analysis-form" class="summary-workspace"><section class="analysis-controls" aria-labelledby="selected-analysis-title"><div class="analysis-selection-heading"><h2 id="selected-analysis-title">Reports selected for analysis</h2><div class="analysis-selection-actions"><span id="analysis-selection-count">0 of 10 reports selected</span><button class="secondary" id="add-analysis-reports" type="button">${summaryIcon('<path d="M12 5v14M5 12h14"/>')}Add more reports</button></div></div><div id="selected-analysis-reports"></div></section><aside id="summary-preparation-panel" class="summary-preparation" aria-labelledby="preparation-title"><span class="preparation-badge">${summaryIcon('<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>')}AI SUMMARY</span><h2 id="preparation-title">Turn your reports into<br>one clear story</h2><ul class="analysis-guide">${['Compare key markers across reports','Highlight changes and trends over time','A doctor-friendly summary you can share','Every finding linked back to its source report'].map(text=>`<li>${summaryIcon('<path d="m6 12 4 4 8-8"/>')}<span>${text}</span></li>`).join('')}</ul><div class="preparation-date-note" hidden>${summaryIcon('<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/>')}<p>Add test dates to both reports so trends line up on a proper timeline.</p></div><button class="primary" id="prepare-summary" type="submit" disabled>Prepare summary <span aria-hidden="true">→</span></button><p class="preparation-help">Select 1–10 reports. Add a second date to see trends.</p></aside></form><section class="analysis-notice" aria-label="Report information">${summaryIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>')}<div><p id="analysis-status" role="status" aria-live="polite" hidden></p><p>Check this draft against the originals. Sign in to access your saved reports.</p></div><button type="button" class="secondary" id="retry-summary" hidden>Try again</button></section><section id="report-set-confirmation" class="identity-confirmation" hidden></section><section id="identity-confirmation" class="identity-confirmation" hidden></section><div id="reading-failures" role="status" hidden></div><section id="scan-page-coverage" class="reading-coverage" aria-label="Scanned page reading" hidden></section><div id="real-summary"></div>`;
  installTestExplainers(root);
  const button=root.querySelector('#prepare-summary'),status=root.querySelector('#analysis-status'),output=root.querySelector('#real-summary'),selectionList=root.querySelector('#selected-analysis-reports'),pageCoverageBox=root.querySelector('#scan-page-coverage');
- let failures=[],reports=[],reportIds=[],comparison=null,selected=new Set(),busy=false,activeCategory='all',selectionVersion=0,dailyRetryAt=0,resetTimer,smartSummary=null;
+ let failures=[],reports=[],reportIds=[],comparison=null,selected=new Set(),busy=false,activeCategory='all',selectionVersion=0,dailyRetryAt=0,userDailyLimit=false,resetTimer,smartSummary=null;
  const retry=root.querySelector('#retry-summary'),addReports=root.querySelector('#add-analysis-reports'),preparationHelp=root.querySelector('.preparation-help');
  const confirmIdentity=createIdentityConfirmation(root.querySelector('#identity-confirmation'),{storage:localStorage,scope:JSON.stringify([import.meta.env.VITE_CONVEX_URL,localStorage.getItem('health-history-upload-session')]),onRemove:id=>{removedForIdentity.add(id);onRemoveReport(id);}});
  const removedForIdentity=new Set();
@@ -82,14 +83,15 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
  selectionList.addEventListener('click',event=>{const remove=event.target.closest('[data-summary-remove]');if(remove&&!busy)onRemoveReport(remove.dataset.summaryRemove);});
  function canPrepare(){return reportIds.length>=1&&reportIds.length<=MAX_ANALYSIS_REPORTS&&reportIds.every(id=>reports.some(r=>r.id===id));}
  const site=import.meta.env.VITE_CONVEX_URL?.replace(/\.convex\.cloud\/?$/,'.convex.site');
- function blockDailyUntil(until){
-  dailyRetryAt=until;window.clearTimeout(resetTimer);
-  if(until>Date.now())resetTimer=window.setTimeout(()=>{dailyRetryAt=0;message('The daily AI vision limit has reset. Tap Try again to resume reading.',true);setBusyControls();},until-Date.now());
+ function blockDailyUntil(until,personal=false){
+  userDailyLimit=personal;dailyRetryAt=until;window.clearTimeout(resetTimer);
+  if(until>Date.now())resetTimer=window.setTimeout(()=>{dailyRetryAt=0;userDailyLimit=false;message('The daily AI vision limit has reset. Tap Try again to resume reading.',true);setBusyControls();},until-Date.now());
  }
  function message(text,error=false){
+  if(error&&text===USER_AI_LIMIT_MESSAGE)blockDailyUntil(nextVisionReset(Date.now()),true);
   if(error&&isDailyVisionLimit(text)&&dailyRetryAt<=Date.now())blockDailyUntil(nextVisionReset(Date.now()));
   const blocked=dailyRetryAt>Date.now();
-  status.textContent=blocked?dailyVisionMessage(dailyRetryAt):text;status.hidden=!status.textContent;status.classList.toggle('is-error',error||blocked);retry.hidden=!error||blocked;
+  status.textContent=blocked?(userDailyLimit?USER_AI_LIMIT_MESSAGE:dailyVisionMessage(dailyRetryAt)):text;status.hidden=!status.textContent;status.classList.toggle('is-error',error||blocked);retry.hidden=!error||blocked;
  }
  function showCoverage(){
   const box=pageCoverageBox;box.hidden=!scanCoverage.size&&!pageReadReports.size;
@@ -203,7 +205,7 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
      else if(explainPdfTextPages)try{coverage.textPages=await explainPdfTextPages(await fetchReport(file));}catch{ /* Explanation failure must not fail a saved reading. */ }
     }
    }
-   let parsed=[];const vision=visionReading(ids,{resume,retryFailed,onStatus:job=>{if(job.result?.droppedRows?.length){const previous=(droppedScanRows.get(job.reportId)??[]).filter(row=>row.page!==job.page);droppedScanRows.set(job.reportId,[...previous,...job.result.droppedRows]);showCoverage();}if(job.retryAt>Date.now())blockDailyUntil(job.retryAt);if(job.status==='failed'&&job.failureReason)scanFailureReasons.set(job.reportId,{page:job.page,reason:job.failureReason,pages:[...new Set([...(scanFailureReasons.get(job.reportId)?.pages??[]),job.page])]});readingPaths.set(job.reportId,`scan (AI vision) · page ${job.page}: ${job.status}`);showPaths();message(job.status==='failed'?VISION_FAILURE:`Scan page ${job.page}: ${job.status==='succeeded'?'finished':'reading on the server'}…`,job.status==='failed');}});
+   let parsed=[];const vision=visionReading(ids,{resume,retryFailed,onStatus:job=>{if(job.result?.droppedRows?.length){const previous=(droppedScanRows.get(job.reportId)??[]).filter(row=>row.page!==job.page);droppedScanRows.set(job.reportId,[...previous,...job.result.droppedRows]);showCoverage();}if(job.retryAt>Date.now())blockDailyUntil(job.retryAt,job.userDailyLimit===true);if(job.status==='failed'&&job.failureReason)scanFailureReasons.set(job.reportId,{page:job.page,reason:job.failureReason,pages:[...new Set([...(scanFailureReasons.get(job.reportId)?.pages??[]),job.page])]});readingPaths.set(job.reportId,`scan (AI vision) · page ${job.page}: ${job.status}`);showPaths();message(job.status==='failed'?VISION_FAILURE:`Scan page ${job.page}: ${job.status==='succeeded'?'finished':'reading on the server'}…`,job.status==='failed');}});
    for(let i=0;i<choices.length;i++){
     message(`Opening report ${i+1} of ${choices.length}…`);
     const file=choices[i];
@@ -226,7 +228,7 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
      if(error.pageCoverage){const failedPage=error.message.match(/^Page (\d+):/i);if(failedPage&&!scanFailureReasons.has(file.id))scanFailureReasons.set(file.id,{page:Number(failedPage[1]),reason:safeErrorMessage(error).replace(/^Page \d+:\s*/i,''),pages:[Number(failedPage[1])]});await includeTextPages(file,error.pageCoverage);scanCoverage.set(file.id,error.pageCoverage);showCoverage();}
      showCoverage();
      await logger.finish(readingRun,null,error);
-     const reason=dailyRetryAt>Date.now()?dailyVisionMessage(dailyRetryAt):error.name==='TimeoutError'?'The file took too long to download. Try again.':error.message==='Failed to fetch'?'Could not download the file. Check your connection and try again.':error.message.includes('confidently')?'The scan is too unclear to read safely. Upload a clearer copy.':error.message.includes('No supported dated')?'Could not find a readable, dated test results table.':safeErrorMessage(error);
+     const reason=dailyRetryAt>Date.now()?(userDailyLimit?USER_AI_LIMIT_MESSAGE:dailyVisionMessage(dailyRetryAt)):error.name==='TimeoutError'?'The file took too long to download. Try again.':error.message==='Failed to fetch'?'Could not download the file. Check your connection and try again.':error.message.includes('confidently')?'The scan is too unclear to read safely. Upload a clearer copy.':error.message.includes('No supported dated')?'Could not find a readable, dated test results table.':safeErrorMessage(error);
      failures.push({reportId:file.id,error:safeErrorMessage(error),message:`Report #${file.serial} could not be read: ${reason}`});showFailures();
      if(error.code==='VISION_STOP')throw error;
     }
@@ -238,7 +240,7 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
    if(parsed.length>1&&!await confirmReportSet(parsed,()=>{message('Confirm whether the selected reports belong to the same person.');return confirmSelectedReports(parsed);})){finishVisionReading(ids);await logger.finish(summaryRun,{status:'selection-change-requested'});message('Choose reports for the same person.');return;}
    if(version!==selectionVersion)throw Error('Report selection changed. Prepare the summary again.');
    message('Matching test names and units…');
-   parsed=await normalizeReportTests(parsed,testMatching(ids));
+   parsed=await normalizeReportTests(parsed,testMatching(ids,{onLimit:()=>message(USER_AI_LIMIT_MESSAGE,true)}));
    if(version!==selectionVersion)throw Error('Report selection changed. Prepare the summary again.');
    if(parsed.length===1){const report=parsed[0];comparison={reports:parsed,earlier:report,later:report,comparable:[],unpaired:report.markers.map(m=>({...m,date:report.date,report}))};}
    else comparison=compareReportSeries(parsed,{samePerson:true});
@@ -249,6 +251,7 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
    render();finishVisionReading(ids);await logger.finish(summaryRun,{comparison,failedFiles:failures,selectedTestKeys:[...selected],summaryHtml:output.querySelector('.real-summary-paper').outerHTML});const readingWarnings=comparison.reports.flatMap(r=>r.warnings).filter(w=>w.startsWith('Reading error'));message(`${parsed.length} ${parsed.length===1?'report read; showing its results only. No trend can be calculated.':`reports read · ${comparison.comparable.length} matching tests found.`} ${failures.length?`${failures.length} file${failures.length===1?'':'s'} could not be read; see the file errors above. `:''}${readingWarnings.length?'Reading error: some scanned pages could not be read and were excluded. See What was included and check the originals.':'Check values against their original source reports.'}`,readingWarnings.length>0||failures.length>0);onReady(true);
    smartSummary=await requestSmartSummary(summaryRun);
    if(version!==selectionVersion)return;
+   if(smartSummary.error===USER_AI_LIMIT_MESSAGE)message(USER_AI_LIMIT_MESSAGE,true);
    output.querySelector('#smart-summary-slot').innerHTML=smartSummaryMarkup(smartSummary,comparison,sourceButton);
    if(!root.hidden){
     const heading=output.querySelector('#smart-summary-title');

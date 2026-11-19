@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as aiUsage from "../aiUsage.js";
+import type * as aiUsageDev from "../aiUsageDev.js";
 import type * as auth from "../auth.js";
 import type * as evaluations from "../evaluations.js";
 import type * as filePrivacy from "../filePrivacy.js";
@@ -34,6 +36,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  aiUsage: typeof aiUsage;
+  aiUsageDev: typeof aiUsageDev;
   auth: typeof auth;
   evaluations: typeof evaluations;
   filePrivacy: typeof filePrivacy;

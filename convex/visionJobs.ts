@@ -1,3 +1,4 @@
+import {USER_AI_LIMIT_MESSAGE,USER_DAILY_AI_CALLS} from '../src/ai-user-limit.js';
 import {safeErrorMessage,safeErrorCode} from '../src/safe-errors.js';
 import {requireUser,assertOwner} from './ownership';
 import {v,ConvexError} from 'convex/values';
@@ -11,6 +12,7 @@ import {visionDay,nextVisionReset,isDailyVisionLimit,dailyVisionMessage,DAILY_VI
 export const READING_FAILURE="We couldn't finish reading this report. Tap Try again.";
 // Expose the saved operational reason, never a Convex stack trace or arbitrary error payload.
 export function failureReason(error=''){
+ if(safeErrorMessage(error)===USER_AI_LIMIT_MESSAGE)return USER_AI_LIMIT_MESSAGE;
  const quota=error.match(/Scan reading stopped: (?:the limit is \d+ vision pages per summary preparation\. Choose a smaller set of result pages\.|HealthStats has reached its app-wide daily limit of \d+ vision pages\. Try again tomorrow\.)/);
  if(quota)return quota[0];
  const validation=error.match(/We couldn't read some rows on page \d+/);if(validation)return validation[0];
@@ -45,19 +47,21 @@ async function enqueuePage(ctx:MutationCtx,args:any){
 // Keep the existing ID-only endpoint for older clients and diagnostics.
 export const enqueue=mutation({args:{...readArgs,retry:v.optional(v.boolean())},returns:v.id('visionJobs'),handler:async(ctx,args)=>(await enqueuePage(ctx,args)).jobId});
 export const enqueueAttempt=mutation({args:{...readArgs,retry:v.optional(v.boolean())},returns:v.object({jobId:v.id('visionJobs'),attempt:v.number()}),handler:enqueuePage});
-export const get=query({args:{sessionKey:v.string(),jobId:v.id('visionJobs')},returns:v.union(v.null(),v.object({status,attempt:v.number(),reportId:v.id('reports'),page:v.number(),result:v.optional(scanValidator),error:v.optional(v.string()),failureReason:v.optional(v.string()),retryAt:v.optional(v.number())})),handler:async(ctx,{sessionKey,jobId})=>{
+export const get=query({args:{sessionKey:v.string(),jobId:v.id('visionJobs')},returns:v.union(v.null(),v.object({status,attempt:v.number(),reportId:v.id('reports'),page:v.number(),result:v.optional(scanValidator),error:v.optional(v.string()),failureReason:v.optional(v.string()),retryAt:v.optional(v.number()),userDailyLimit:v.optional(v.boolean())})),handler:async(ctx,{sessionKey,jobId})=>{
  const ownerId=await requireUser(ctx);const job=await ctx.db.get('visionJobs',jobId);assertOwner(job,ownerId);if(!job)throw new ConvexError('Not found');
  await owned(ctx,sessionKey,job.readingId);
  const report=await ctx.db.get('reports',job.reportId);if(!report||report.deleted||report.ownerId!==ownerId)throw new ConvexError('Not found');
  // Only a currently exhausted day blocks retry; older failures can resume after reset
  // or after a limit increase. Read the same bounded counters as reservation.
  let retryAt:number|undefined;
+ const personal=job.status==='failed'&&safeErrorMessage(job.error)===USER_AI_LIMIT_MESSAGE;
+ if(personal){const now=Date.now(),day=visionDay(now),daily=await ctx.db.query('aiUserDaily').withIndex('by_owner_day',q=>q.eq('ownerId',ownerId).eq('day',day)).first();if((daily?.calls??0)>=USER_DAILY_AI_CALLS)retryAt=nextVisionReset(now);}
  if(job.status==='failed'&&isDailyVisionLimit(job.error)){
   const now=Date.now(),day=visionDay(now),daily=await ctx.db.query('visionAppDaily').withIndex('by_day',q=>q.eq('day',day)).first();
   const used=daily?.pages??(await ctx.db.query('visionDaily').withIndex('by_day',q=>q.eq('day',day)).take(DAILY_VISION_PAGES+1)).reduce((sum,row)=>sum+row.calls,0);
   if(used>=DAILY_VISION_PAGES)retryAt=nextVisionReset(now);
  }
- return {status:job.status,attempt:job.attempt,reportId:job.reportId,page:job.page,...(retryAt?{retryAt}:{}),...(job.status==='succeeded'?{result:job.result}:{}),...(job.status==='failed'?{error:retryAt?dailyVisionMessage(retryAt):READING_FAILURE,failureReason:failureReason(job.error)}:{})};
+ return {status:job.status,attempt:job.attempt,reportId:job.reportId,page:job.page,...(retryAt?{retryAt,...(personal?{userDailyLimit:true}:{})}:{}),...(job.status==='succeeded'?{result:job.result}:{}),...(job.status==='failed'?{error:retryAt?(personal?USER_AI_LIMIT_MESSAGE:dailyVisionMessage(retryAt)):READING_FAILURE,failureReason:failureReason(job.error)}:{})};
 }});
 export const statuses=query({args:{sessionKey:v.string(),readingId:v.id('visionReadings')},returns:v.array(v.object({jobId:v.id('visionJobs'),reportId:v.id('reports'),page:v.number(),status})),handler:async(ctx,{sessionKey,readingId})=>{
  const reading=await owned(ctx,sessionKey,readingId);

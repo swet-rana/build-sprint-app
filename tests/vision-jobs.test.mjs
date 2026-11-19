@@ -89,3 +89,14 @@ test('daily cap exposes midnight IST retry time only while the current app count
 test('saved validation errors show the page-specific wording without a Convex stack trace',()=>{
  assert.equal(jobs.failureReason("Uncaught ConvexError: We couldn't read some rows on page 2\n at handler"),"We couldn't read some rows on page 2");
 });
+
+test('personal daily cap shows the required message, blocks retry until IST reset and preserves completed pages',async()=>{
+ const {USER_AI_LIMIT_MESSAGE}=await import('../src/ai-user-limit.js'),{visionDay,nextVisionReset}=await import('../src/vision-limits.js');
+ const h=harness(),completed=await jobs.enqueue._handler(h.ctx,h.args);await jobs.finish._handler(h.ctx,{jobId:completed,attempt:1,result:scan});
+ const failed=await jobs.enqueue._handler(h.ctx,{...h.args,page:4});await jobs.finish._handler(h.ctx,{jobId:failed,attempt:1,error:USER_AI_LIMIT_MESSAGE});
+ h.rows.set('user-today',{table:'aiUserDaily',ownerId:'user-a',day:visionDay(Date.now()),calls:60});
+ const state=await jobs.get._handler(h.ctx,{sessionKey:h.args.sessionKey,jobId:failed});assert.equal(state.error,USER_AI_LIMIT_MESSAGE);assert.equal(state.failureReason,USER_AI_LIMIT_MESSAGE);assert.equal(state.userDailyLimit,true);assert.equal(state.retryAt,nextVisionReset(Date.now()));
+ assert.equal((await jobs.get._handler(h.ctx,{sessionKey:h.args.sessionKey,jobId:completed})).status,'succeeded');
+ h.rows.get('user-today').day='2000-01-01';const reset=await jobs.get._handler(h.ctx,{sessionKey:h.args.sessionKey,jobId:failed});assert.equal(reset.retryAt,undefined);assert.equal(reset.userDailyLimit,undefined);
+ console.log('PERSONAL LIMIT SCREEN: exact daily message; completed page still visible; retry unlocks after midnight IST.');
+});

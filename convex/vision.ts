@@ -1,3 +1,4 @@
+import {reserveAiCall} from './aiUsage';
 import {safeErrorMessage,safeErrorFields,parsePrivateJson} from '../src/safe-errors.js';
 import {currentFile} from './privateFiles';
 import {requireUser,assertOwner} from './ownership';
@@ -38,6 +39,7 @@ export const reserve=internalMutation({args:{sessionKey:v.string(),readingId:v.i
  // migration is bounded and conservative: 401 nonzero legacy owners already exceed the cap.
  const used=daily?.pages??(await ctx.db.query('visionDaily').withIndex('by_day',q=>q.eq('day',day)).take(DAILY_VISION_PAGES+1)).reduce((sum,row)=>sum+row.calls,0);
  const limit=visionLimitError(reading.pages,used);if(limit)throw new ConvexError(limit);
+ await reserveAiCall(ctx,ownerId);
  // Both counters are reserved in the same Convex transaction, before any provider IO.
  await ctx.db.patch('visionReadings',readingId,{pages:reading.pages+1});
  if(daily)await ctx.db.patch('visionAppDaily',daily._id,{pages:used+1});else await ctx.db.insert('visionAppDaily',{day,pages:used+1});
