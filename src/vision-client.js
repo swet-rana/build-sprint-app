@@ -1,3 +1,5 @@
+import {isAiRequestSizeMessage} from './ai-request-limits.js';
+import {safeErrorMessage} from './safe-errors.js';
 import {encodeScanImage} from './scan-image.js';
 import {authClient} from './auth-client.js';
 import {api} from '../convex/_generated/api';
@@ -21,7 +23,7 @@ export function awaitVisionJob(client,sessionKey,jobId,onStatus=()=>{},minimumAt
    if((job.attempt??1)<minimumAttempt)return;
    onStatus({...job,jobId});
    if(job.status==='succeeded'){stop();resolve(job.result);}
-   else if(job.status==='failed'){stop();reject(Error(VISION_FAILURE));}
+   else if(job.status==='failed'){stop();reject(Error(isAiRequestSizeMessage(job.error)?job.error:VISION_FAILURE));}
   }catch{stop();reject(Error(VISION_FAILURE));}};
   stop=watch.onUpdate(update);update();
  });
@@ -40,6 +42,6 @@ export function visionReading(reportIds,{onStatus=()=>{},resume=false,retryFaile
    const {image,metadata}=await encodeScanImage(canvas);console.info('Scan page image',{page,...metadata});
    const {jobId,attempt}=await client.mutation(api.visionJobs.enqueueAttempt,{sessionKey,readingId,reportId:file.id,page,image,imageMetadata:metadata,retry:retryFailed,...(diagnostics?{ocrDiagnostics:JSON.stringify(diagnostics)}:{})});
    return await awaitVisionJob(client,sessionKey,jobId,onStatus,attempt);
-  }catch{const failure=Error(VISION_FAILURE);failure.code='VISION_STOP';throw failure;}
+  }catch(error){const reason=safeErrorMessage(error),failure=Error(isAiRequestSizeMessage(reason)?reason:VISION_FAILURE);failure.code='VISION_STOP';throw failure;}
  };
 }

@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as aiRequestBudget from "../aiRequestBudget.js";
 import type * as aiUsage from "../aiUsage.js";
 import type * as aiUsageDev from "../aiUsageDev.js";
 import type * as auth from "../auth.js";
@@ -25,6 +26,7 @@ import type * as reports from "../reports.js";
 import type * as smartSummary from "../smartSummary.js";
 import type * as testMappingRules from "../testMappingRules.js";
 import type * as testMatching from "../testMatching.js";
+import type * as testMatchingRequest from "../testMatchingRequest.js";
 import type * as vision from "../vision.js";
 import type * as visionJobs from "../visionJobs.js";
 import type * as visionRules from "../visionRules.js";
@@ -36,6 +38,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  aiRequestBudget: typeof aiRequestBudget;
   aiUsage: typeof aiUsage;
   aiUsageDev: typeof aiUsageDev;
   auth: typeof auth;
@@ -53,6 +56,7 @@ declare const fullApi: ApiFromModules<{
   smartSummary: typeof smartSummary;
   testMappingRules: typeof testMappingRules;
   testMatching: typeof testMatching;
+  testMatchingRequest: typeof testMatchingRequest;
   vision: typeof vision;
   visionJobs: typeof visionJobs;
   visionRules: typeof visionRules;

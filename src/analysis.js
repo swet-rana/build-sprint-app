@@ -1,3 +1,4 @@
+import {isAiRequestSizeMessage} from './ai-request-limits.js';
 import {USER_AI_LIMIT_MESSAGE} from './ai-user-limit.js';
 import {safeErrorMessage} from './safe-errors.js';
 import {signedInOwner} from './auth-client.js';
@@ -205,7 +206,7 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
      else if(explainPdfTextPages)try{coverage.textPages=await explainPdfTextPages(await fetchReport(file));}catch{ /* Explanation failure must not fail a saved reading. */ }
     }
    }
-   let parsed=[];const vision=visionReading(ids,{resume,retryFailed,onStatus:job=>{if(job.result?.droppedRows?.length){const previous=(droppedScanRows.get(job.reportId)??[]).filter(row=>row.page!==job.page);droppedScanRows.set(job.reportId,[...previous,...job.result.droppedRows]);showCoverage();}if(job.retryAt>Date.now())blockDailyUntil(job.retryAt,job.userDailyLimit===true);if(job.status==='failed'&&job.failureReason)scanFailureReasons.set(job.reportId,{page:job.page,reason:job.failureReason,pages:[...new Set([...(scanFailureReasons.get(job.reportId)?.pages??[]),job.page])]});readingPaths.set(job.reportId,`scan (AI vision) · page ${job.page}: ${job.status}`);showPaths();message(job.status==='failed'?VISION_FAILURE:`Scan page ${job.page}: ${job.status==='succeeded'?'finished':'reading on the server'}…`,job.status==='failed');}});
+   let parsed=[];const vision=visionReading(ids,{resume,retryFailed,onStatus:job=>{if(job.result?.droppedRows?.length){const previous=(droppedScanRows.get(job.reportId)??[]).filter(row=>row.page!==job.page);droppedScanRows.set(job.reportId,[...previous,...job.result.droppedRows]);showCoverage();}if(job.retryAt>Date.now())blockDailyUntil(job.retryAt,job.userDailyLimit===true);if(job.status==='failed'&&job.failureReason)scanFailureReasons.set(job.reportId,{page:job.page,reason:job.failureReason,pages:[...new Set([...(scanFailureReasons.get(job.reportId)?.pages??[]),job.page])]});readingPaths.set(job.reportId,`scan (AI vision) · page ${job.page}: ${job.status}`);showPaths();message(job.status==='failed'?(isAiRequestSizeMessage(job.error)?job.error:VISION_FAILURE):`Scan page ${job.page}: ${job.status==='succeeded'?'finished':'reading on the server'}…`,job.status==='failed');}});
    for(let i=0;i<choices.length;i++){
     message(`Opening report ${i+1} of ${choices.length}…`);
     const file=choices[i];
@@ -240,7 +241,8 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
    if(parsed.length>1&&!await confirmReportSet(parsed,()=>{message('Confirm whether the selected reports belong to the same person.');return confirmSelectedReports(parsed);})){finishVisionReading(ids);await logger.finish(summaryRun,{status:'selection-change-requested'});message('Choose reports for the same person.');return;}
    if(version!==selectionVersion)throw Error('Report selection changed. Prepare the summary again.');
    message('Matching test names and units…');
-   parsed=await normalizeReportTests(parsed,testMatching(ids,{onLimit:()=>message(USER_AI_LIMIT_MESSAGE,true)}));
+   let matchingSizeWarning='';
+   parsed=await normalizeReportTests(parsed,testMatching(ids,{onLimit:()=>message(USER_AI_LIMIT_MESSAGE,true),onSizeLimit:reason=>{matchingSizeWarning=reason;}}));
    if(version!==selectionVersion)throw Error('Report selection changed. Prepare the summary again.');
    if(parsed.length===1){const report=parsed[0];comparison={reports:parsed,earlier:report,later:report,comparable:[],unpaired:report.markers.map(m=>({...m,date:report.date,report}))};}
    else comparison=compareReportSeries(parsed,{samePerson:true});
@@ -251,7 +253,8 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
    render();finishVisionReading(ids);await logger.finish(summaryRun,{comparison,failedFiles:failures,selectedTestKeys:[...selected],summaryHtml:output.querySelector('.real-summary-paper').outerHTML});const readingWarnings=comparison.reports.flatMap(r=>r.warnings).filter(w=>w.startsWith('Reading error'));message(`${parsed.length} ${parsed.length===1?'report read; showing its results only. No trend can be calculated.':`reports read · ${comparison.comparable.length} matching tests found.`} ${failures.length?`${failures.length} file${failures.length===1?'':'s'} could not be read; see the file errors above. `:''}${readingWarnings.length?'Reading error: some scanned pages could not be read and were excluded. See What was included and check the originals.':'Check values against their original source reports.'}`,readingWarnings.length>0||failures.length>0);onReady(true);
    smartSummary=await requestSmartSummary(summaryRun);
    if(version!==selectionVersion)return;
-   if(smartSummary.error===USER_AI_LIMIT_MESSAGE)message(USER_AI_LIMIT_MESSAGE,true);
+   if(smartSummary.error===USER_AI_LIMIT_MESSAGE||isAiRequestSizeMessage(smartSummary.error))message(smartSummary.error,true);
+   else if(matchingSizeWarning)message(matchingSizeWarning,true);
    output.querySelector('#smart-summary-slot').innerHTML=smartSummaryMarkup(smartSummary,comparison,sourceButton);
    if(!root.hidden){
     const heading=output.querySelector('#smart-summary-title');

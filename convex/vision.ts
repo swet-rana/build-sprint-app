@@ -1,3 +1,4 @@
+import {assertAiRequestBudget} from './aiRequestBudget.js';
 import {reserveAiCall} from './aiUsage';
 import {safeErrorMessage,safeErrorFields,parsePrivateJson} from '../src/safe-errors.js';
 import {currentFile} from './privateFiles';
@@ -60,11 +61,12 @@ export async function readPage(ctx:ActionCtx,{sessionKey,readingId,reportId,page
  }
  const bytes=Uint8Array.from(atob(image.split(',')[1]),c=>c.charCodeAt(0));if(!matchesFileType(bytes,'image/jpeg'))throw new ConvexError('Invalid scan image.');
  if(ocrDiagnostics&&(ocrDiagnostics.length>100000||!parsePrivateJson(ocrDiagnostics,'ocr_details_parse_failed')))throw new ConvexError('Invalid OCR details.');
+ const request={model:VISION_MODEL,store:false,input:[{role:'user',content:[{type:'input_text',text:VISION_PROMPT},{type:'input_image',image_url:image,detail:'high'}]}],text:{format:{type:'json_schema',name:'medical_scan',strict:true,schema:VISION_SCHEMA}},max_output_tokens:10000};
+ assertAiRequestBudget('vision',request);
  const runId=await ctx.runMutation(internal.vision.reserve,{sessionKey,readingId,reportId,page,...(jobId?{jobId}:{})});
- let imageStorageId:Id<"_storage">|undefined,rawResponse:any,request:any,validationFailed=false,providerFailed=false;
+ let imageStorageId:Id<"_storage">|undefined,rawResponse:any,validationFailed=false,providerFailed=false;
  try{
   imageStorageId=await ctx.storage.store(new Blob([bytes],{type:'image/jpeg'}));
-  request={model:VISION_MODEL,store:false,input:[{role:'user',content:[{type:'input_text',text:VISION_PROMPT},{type:'input_image',image_url:image,detail:'high'}]}],text:{format:{type:'json_schema',name:'medical_scan',strict:true,schema:VISION_SCHEMA}},max_output_tokens:10000};
   let response;try{response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${process.env.OPENAI_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify(request),signal:AbortSignal.timeout(90000)});
   rawResponse=await response.json();}catch(error){providerFailed=true;throw error;}
   if(!response.ok)throw Error(`Scan reading stopped: the AI service could not read this page (API ${response.status}). Try again later.`);
