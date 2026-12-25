@@ -27,11 +27,11 @@
   "type": "module",
   "dependencies": {
     "@auth/core": "^0.41.3",
-    "@convex-dev/auth": "^0.0.96",
+    "@convex-dev/auth": "0.0.100",
     "@convex-dev/static-hosting": "^0.2.1",
     "@fontsource/manrope": "^5.3.0",
     "@tesseract.js-data/eng": "^1.0.0",
-    "convex": "^1.46.0",
+    "convex": "1.52.0",
     "heic-to": "^1.6.6",
     "jose": "^5.10.0",
     "pdfjs-dist": "^6.4.299",
@@ -46,6 +46,6 @@
     "esbuild": "^0.25.12",
     "jsdom": "^30.1.2",
     "typescript": "^7.0.2",
-    "vite": "^6.4.3"
+    "vite": "6.4.6"
   }
 }
