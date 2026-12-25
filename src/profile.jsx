@@ -1,3 +1,4 @@
+import {GuestRecovery} from './guest-recovery.jsx';
 import {imageUrl} from './image-assets.js';
 import React, {useState,useEffect} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -16,14 +17,7 @@ function OwnershipBridge(){
   if(!isAuthenticated){const previous=signedInOwner();publishAuth(null,null);if(previous)window.location.reload();return;}
   if(!token||!owner)return;
   const previous=signedInOwner();if(previous&&previous!==owner){publishAuth(null,null);window.location.reload();return;}
-  (async()=>{
-   const sessionKey=localStorage.getItem('health-history-upload-session');
-   if(sessionKey)for(const table of ['reports','evaluationRuns','visionReadings','visionJobs','reportCounters']){
-    let cursor=null,done=false;
-    while(!done){const result=await authClient().mutation(api.ownership.claimBrowser,{sessionKey,table,cursor});cursor=result.cursor;done=result.done;if(cancelled)return;}
-   }
-   if(!cancelled)publishAuth(token,owner);
-  })().catch(()=>{if(!cancelled)publishAuth(null,null);});
+  publishAuth(token,owner);
   return ()=>{cancelled=true;};
  },[isAuthenticated,isLoading,token,owner]);
  return null;
@@ -57,9 +51,10 @@ function Profile({continueWithoutAccount}) {
   async function logOut(){setBusy(true);setNotice('');try{await signOut();}catch{setNotice('Could not sign out. Please try again.');}finally{setBusy(false);}}
   return <section className="profile-card" aria-labelledby="profile-title">
     <div className="profile-title-with-art health-page-heading"><img className="profile-heading-art health-page-heading-art" src={imageUrl('/images/profile-card.png')} alt="" width="88" height="88" loading="lazy" decoding="async" /><div><h1 id="profile-title">My profile</h1><p role={isLoading?'status':undefined}>{isLoading?'Loading your profile…':isAuthenticated?`You’re signed in${user?.name?` as ${user.name}`:''}.`:'Create an account or sign in when you choose.'}</p></div></div>
+    <GuestRecovery/>
     {isLoading?null:isAuthenticated?<>
       {user?<dl className="profile-details"><dt>Name</dt><dd>{user.name||'Not added'}</dd><dt>Email</dt><dd>{user.email}</dd></dl>:<p role="status">Loading account details…</p>}
-      <p>Your uploaded reports belong to your signed-in account.</p>
+      <p>New uploads belong to your signed-in account. Older browser reports attach only after your confirmation.</p>
       <button type="button" className="primary profile-submit" disabled={busy} onClick={logOut}>{busy?'Signing out…':'Sign out'}</button>
     </>:<>
       <p>Sign in to upload reports and prepare your summary.</p>
@@ -79,7 +74,7 @@ function Profile({continueWithoutAccount}) {
         {flow==='signUp'&&<><p className="password-help">Use at least 8 characters.</p><label>Confirm password<input name="confirmPassword" type="password" autoComplete="new-password" minLength={8} required disabled={busy}/></label></>}
         <button type="submit" className="primary profile-submit" disabled={busy}>{busy?'Please wait…':flow==='signUp'?'Create account':'Sign in'}</button>
       </form>
-      <p>Existing reports from this browser will be attached to your account when you sign in.</p>
+      <p>After signing in, review any older reports from this browser before choosing whether to attach them.</p>
     </>}
     <p className="profile-status" role="status">{notice}</p>
     <button type="button" className="profile-continue" onClick={continueWithoutAccount}>{isAuthenticated?'Go to My reports':'Explore HealthStats'}</button>

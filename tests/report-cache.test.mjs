@@ -26,14 +26,14 @@ test('partial scan failures retry reading while reusing the downloaded original'
  await cache.reading(report,read);await cache.reading(report,read);
  assert.equal(downloads,1);assert.equal(reads,2);assert.equal((await store.list()).length,1,'Only the original bytes should be saved after a partial failure');
 });
-test('changed files, deleted files and other browser access keys cannot reuse stale readings',async()=>{
+test('changed files and browser access keys stay isolated while missing online records keep their browser backups',async()=>{
  const store=memoryReportStore();let downloads=0,reads=0;
  const options={scope:'owner',store,download:async()=>{downloads++;return new Blob(['fictional']);}},cache=createReportCache(options),read=async()=>({read:++reads});
  await cache.original(report);await cache.reading(report,read);
  const changed={...report,contentHash:'changed'};await cache.original(changed);await cache.reading(changed,read);assert.equal(downloads,2);assert.equal(reads,2);
- await cache.sync([]);assert.equal((await store.list()).length,0);
- await cache.original(changed);await cache.reading(changed,read);assert.equal(downloads,3);assert.equal(reads,3);
- const other=createReportCache({...options,scope:'another-owner'});await other.original(changed);await other.reading(changed,read);assert.equal(downloads,4);assert.equal(reads,4);
+ await cache.sync([]);assert.equal((await store.list()).length,2);
+ await cache.original(changed);await cache.reading(changed,read);assert.equal(downloads,2);assert.equal(reads,2);
+ const other=createReportCache({...options,scope:'another-owner'});await other.original(changed);await other.reading(changed,read);assert.equal(downloads,3);assert.equal(reads,3);
 });
 test('uploaded originals are reused and unavailable browser storage does not block reading',async()=>{
  const broken={get:async()=>{throw Error('unavailable');},put:async()=>{throw Error('full');},list:async()=>{throw Error('unavailable');}};let downloads=0;

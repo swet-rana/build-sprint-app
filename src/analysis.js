@@ -83,7 +83,7 @@ export function mountAnalysis(root,onReady,{onAddReports=()=>{},onRemoveReport=(
  addReports.addEventListener('click',onAddReports);
  selectionList.addEventListener('click',event=>{const remove=event.target.closest('[data-summary-remove]');if(remove&&!busy)onRemoveReport(remove.dataset.summaryRemove);});
  function canPrepare(){return reportIds.length>=1&&reportIds.length<=MAX_ANALYSIS_REPORTS&&reportIds.every(id=>reports.some(r=>r.id===id));}
- const site=import.meta.env.VITE_CONVEX_URL?.replace(/\.convex\.cloud\/?$/,'.convex.site');
+ const site=import.meta.env?.VITE_CONVEX_SITE_URL || import.meta.env.VITE_CONVEX_URL?.replace(/\.convex\.cloud\/?$/,'.convex.site');
  function blockDailyUntil(until,personal=false){
   userDailyLimit=personal;dailyRetryAt=until;window.clearTimeout(resetTimer);
   if(until>Date.now())resetTimer=window.setTimeout(()=>{dailyRetryAt=0;userDailyLimit=false;message('The daily AI vision limit has reset. Tap Try again to resume reading.',true);setBusyControls();},until-Date.now());

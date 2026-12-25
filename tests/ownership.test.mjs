@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 const modules={};
-for(const name of ['ownership','reports','evaluations','vision','visionJobs','smartSummary','testMatching']){
+for(const name of ['ownership','guestRecovery','reports','evaluations','vision','visionJobs','smartSummary','testMatching']){
  const result=await build({entryPoints:[`convex/${name}.ts`],bundle:true,write:false,platform:'node',format:'esm'});
  modules[name]=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].text).toString('base64'));
 }
@@ -55,17 +55,16 @@ test('new reports, scans, evaluations and test mappings store the signed-in owne
  const saved=await modules.reports.save._handler(h.ctx,{sessionKey:h.sessionKey,storageId:'new-storage',name:'fictional.pdf',contentType:'application/pdf',size:100,uploadId:'fictional-upload'});assert.equal(h.rows.get(saved.reportId).ownerId,'account-a');
  console.log('OWNERSHIP: report, scan preparation, scan job, evaluation and test mapping saved with account A.');
 });
-test('legacy records stay hidden until the original browser claims them, and cannot be stolen later',async()=>{
- const h=harness();h.report();delete h.rows.get('report').ownerId;
+test('legacy records stay hidden until explicit review, and cannot be stolen later',async()=>{
+ const h=harness();h.report();delete h.rows.get('report').ownerId;h.ctx.db.system={get:async()=>({size:100})};
  h.rows.set('old-evaluation',{_id:'old-evaluation',table:'evaluationRuns',sessionKey:h.sessionKey,reportIds:['report']});
- assert.deepEqual(await modules.reports.list._handler(h.ctx,{sessionKey:h.sessionKey}),[]);
- await modules.ownership.claimBrowser._handler(h.ctx,{sessionKey:'b'.repeat(64),table:'reports',cursor:null});assert.equal(h.rows.get('report').ownerId,undefined);
- await modules.ownership.claimBrowser._handler(h.ctx,{sessionKey:h.sessionKey,table:'reports',cursor:null});
- await modules.ownership.claimBrowser._handler(h.ctx,{sessionKey:h.sessionKey,table:'evaluationRuns',cursor:null});
+ await modules.ownership.claimBrowser._handler(h.ctx,{sessionKey:h.sessionKey,table:'reports',cursor:null});assert.equal(h.rows.get('report').ownerId,undefined);
+ const args={sessionKey:h.sessionKey,expectedOwnerId:'account-a',reportIds:['report'],confirmed:true};
+ await modules.guestRecovery.attach._handler(h.ctx,args);await modules.guestRecovery.attachRelated._handler(h.ctx,{...args,table:'evaluationRuns',cursor:null});
  assert.equal(h.rows.get('report').ownerId,'account-a');assert.equal(h.rows.get('old-evaluation').ownerId,'account-a');
- await modules.ownership.claimBrowser._handler(h.as('account-b'),{sessionKey:h.sessionKey,table:'reports',cursor:null});assert.equal(h.rows.get('report').ownerId,'account-a');
+ await denied(modules.guestRecovery.attach._handler(h.as('account-b'),{...args,expectedOwnerId:'account-b'}));
  assert.equal((await modules.reports.list._handler(h.ctx,{sessionKey:h.sessionKey})).length,1);
- console.log('LEGACY: hidden -> original browser claims for A -> B cannot re-claim; records preserved.');
+ console.log('LEGACY: no automatic claim; explicit consent attaches to A; B cannot re-claim; files preserved.');
 });
 
 test('test mappings are private per account even when both accounts use the same test name',async()=>{

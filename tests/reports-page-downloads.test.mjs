@@ -15,7 +15,7 @@ test('PDF cards stay unopened; central selection and private image previews work
   const uploadScrolls=[];window.matchMedia=()=>({matches:false});
   window.HTMLElement.prototype.scrollIntoView=function(options){uploadScrolls.push({id:this.id,...options});};
   const downloads=[],uploads=[],mutations=[],selections=[];let summaries=0;const previousObserver=globalThis.IntersectionObserver;
-  globalThis.__reportHarness={reports,mutations};
+  globalThis.__reportHarness={reports,mutations,owner:'fictional-user'};
   globalThis.fetch=async(url,options)=>{
     if(String(url).endsWith('/reports/upload')){uploads.push(options.body.get('file').name);return Response.json({ok:true});}
     if(String(url).endsWith('/reports/open'))downloads.push(JSON.parse(options.body).reportId);
@@ -24,7 +24,7 @@ test('PDF cards stay unopened; central selection and private image previews work
   const bundled=await build({entryPoints:['src/uploads.js'],bundle:true,write:false,format:'esm',platform:'node',define:{'import.meta.env.VITE_CONVEX_URL':'"https://fictional.convex.cloud"'},loader:{'.css':'empty'},plugins:[{
     name:'isolated-reports-backend',setup(builder){
       builder.onResolve({filter:/auth-client\.js$/},()=>({path:'fictional-auth',namespace:'fictional-auth'}));
-      builder.onLoad({filter:/.*/,namespace:'fictional-auth'},()=>({contents:`export const signedInOwner=()=> 'fictional-user';export const authHeaders=()=>({Authorization:'Bearer fictional-token'});export function authenticatedSubscriptions(){return {onUpdate(name,args,callback){queueMicrotask(()=>callback(name==='listPage'?{page:globalThis.__reportHarness.reports,isDone:true,continueCursor:null}:name==='trash'?{page:[],isDone:true,continueCursor:null}:globalThis.__reportHarness.reports));return {unsubscribe(){}};},async mutation(name,args){globalThis.__reportHarness.mutations.push(name);return null;}};}`}));
+      builder.onLoad({filter:/.*/,namespace:'fictional-auth'},()=>({contents:`export const signedInOwner=()=> globalThis.__reportHarness.owner;export const authHeaders=()=>({Authorization:'Bearer fictional-token'});export function authenticatedSubscriptions(){return {onUpdate(name,args,callback){queueMicrotask(()=>callback(name==='listPage'?{page:globalThis.__reportHarness.reports,isDone:true,continueCursor:null}:name==='trash'?{page:[],isDone:true,continueCursor:null}:globalThis.__reportHarness.reports));return {unsubscribe(){}};},async mutation(name,args){globalThis.__reportHarness.mutations.push(name);return null;}};}`}));
       builder.onResolve({filter:/^(convex\/browser)$|report-viewer\.js$|report-reader\.js$|_generated\/api$/},args=>({path:args.path,namespace:'fake'}));
       builder.onLoad({filter:/.*/,namespace:'fake'},args=>({contents:
         args.path==='convex/browser'?`export class ConvexClient { onUpdate(name,args,callback){queueMicrotask(()=>callback(name==='listPage'?{page:globalThis.__reportHarness.reports,isDone:true,continueCursor:null}:name==='trash'?{page:[],isDone:true,continueCursor:null}:globalThis.__reportHarness.reports));return {unsubscribe(){}};} async mutation(name,args){globalThis.__reportHarness.mutations.push(name);return null;} }`:
@@ -39,6 +39,8 @@ test('PDF cards stay unopened; central selection and private image previews work
     const root=document.querySelector('#reports');const selection=mountUploads(root,(...args)=>selections.push(args),()=>summaries++);
     await new Promise(resolve=>setTimeout(resolve,60));
     assert.equal(root.querySelectorAll('[data-report-id]').length,2,'Both saved report cards must be rendered');
+    assert.equal(root.querySelector('[data-report-sign-in-note]').hidden,true,'Signed-in upload note must not ask the user to sign in');
+    assert(!root.querySelector('#details-status').textContent.includes('Sign in to access your saved reports'),'Signed-in footer must not ask the user to sign in');
     assert.equal(downloads.length,0,`Reports load downloaded ${downloads.length} files`);assert(root.querySelector('.report-file-badge').textContent.includes(', 27 pages'));
     assert(!mutations.includes('setContentHash')&&!mutations.includes('updateDetails'),'Page load must not backfill stored report data');
     root.querySelector('#search-reports').value='Fictional';
@@ -110,6 +112,7 @@ test('PDF cards stay unopened; central selection and private image previews work
     assert.match(root.querySelector('#upload-status').textContent,/3 reports uploaded/);
     choose([file('clear-first.pdf'),file('clear-second.pdf')]);root.querySelector('#clear-selection').click();
     assert.equal(root.querySelectorAll('#upload-queue li').length,0,'Clear selection still clears the entire pending queue');
+    globalThis.__reportHarness.owner=null;window.dispatchEvent(new window.Event('healthstats-auth'));await new Promise(resolve=>setTimeout(resolve,10));assert.equal(root.querySelector('[data-report-sign-in-note]').hidden,false,'Sign-in note returns after sign-out');
     console.log('PROOF: PDF cards remain unopened; central summary preserves selected IDs; visible image thumbnails load privately once.');
   }finally{dom.window.close();Object.assign(globalThis,previous);delete globalThis.__reportHarness;globalThis.IntersectionObserver=previousObserver;}
 });

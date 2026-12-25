@@ -60,7 +60,7 @@ export function createReportCache({scope,store=browserReportStore(),download}){
    if(generation(report.id)===stamp&&identities.get(report.id)===identity){
     await storage(()=>store.put({key:recordKey,scope,reportId:report.id,identity,version,value}));
     // Deletion may have happened while the browser was saving the entry.
-    if(generation(report.id)!==stamp)await storage(()=>store.remove(recordKey));
+    // Preserve the saved bytes for explicit recovery, even after invalidation.
    }
    return value;
   })();
@@ -86,7 +86,8 @@ export function createReportCache({scope,store=browserReportStore(),download}){
   async sync(reports){
    const live=new Map(reports.map(report=>[report.id,fingerprint(report)]));
    for(const [id,identity] of identities)if(live.get(id)!==identity)invalidate(id);
-   for(const record of await storage(()=>store.list(),[]))if(record.scope===scope&&live.get(record.reportId)!==record.identity)await storage(()=>store.remove(record.key));
+   // Missing/changed online records may still be the only browser copy. Never
+   // remove persistent files automatically; recovery offers explicit downloads.
   },
  };
 }

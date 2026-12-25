@@ -15,6 +15,8 @@ import type * as auth from "../auth.js";
 import type * as evaluations from "../evaluations.js";
 import type * as filePrivacy from "../filePrivacy.js";
 import type * as fileRules from "../fileRules.js";
+import type * as guestRecovery from "../guestRecovery.js";
+import type * as guestRecoveryLocal from "../guestRecoveryLocal.js";
 import type * as http from "../http.js";
 import type * as originRules from "../originRules.js";
 import type * as ownership from "../ownership.js";
@@ -45,6 +47,8 @@ declare const fullApi: ApiFromModules<{
   evaluations: typeof evaluations;
   filePrivacy: typeof filePrivacy;
   fileRules: typeof fileRules;
+  guestRecovery: typeof guestRecovery;
+  guestRecoveryLocal: typeof guestRecoveryLocal;
   http: typeof http;
   originRules: typeof originRules;
   ownership: typeof ownership;

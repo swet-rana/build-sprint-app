@@ -1,3 +1,4 @@
+import {pdfLibrary} from './pdf-library.js';
 import './pdf-stream-compat.js';
 import './report-viewer.css';
 
@@ -88,8 +89,7 @@ export async function openReportViewer({name, load, page = 1, sourceTop, sourceN
     const blob = await load();
     if(closed) return;
     if(blob.type === 'application/pdf') {
-      const [{getDocument,GlobalWorkerOptions},{default:workerUrl}] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'),import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
-      GlobalWorkerOptions.workerSrc = workerUrl;
+      const {getDocument} = await pdfLibrary();
       loadingTask = getDocument({data:new Uint8Array(await blob.arrayBuffer())});
       pdf = await loadingTask.promise;
       if(closed){void loadingTask.destroy();return;}
