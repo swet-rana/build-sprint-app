@@ -1,0 +1,12 @@
+{
+  "name": "healthstats-proxy-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --config wrangler.local.jsonc",
+    "check": "node --check src/worker.js"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}

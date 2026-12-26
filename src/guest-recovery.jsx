@@ -1,3 +1,4 @@
+import {fileSite} from './http-site.js';
 import React,{useState,useEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
 import {useConvexAuth,useQuery} from 'convex/react';
@@ -18,7 +19,7 @@ export function GuestRecovery(){
  const where=recoveryLocation(window.location),slot=document.getElementById('guest-recovery-banner-root');
  const [profileVisible,setProfileVisible]=useState(()=>!document.getElementById('profile-view')?.hidden);
  useEffect(()=>{const view=document.getElementById('profile-view');if(!view)return;const observer=new MutationObserver(()=>setProfileVisible(!view.hidden));observer.observe(view,{attributes:true,attributeFilter:['hidden']});return ()=>observer.disconnect();},[]);
- const sessionKey=localStorage.getItem('health-history-upload-session'),url=import.meta.env.VITE_CONVEX_URL,site=import.meta.env?.VITE_CONVEX_SITE_URL||url?.replace(/\.convex\.cloud\/?$/,'.convex.site');
+ const sessionKey=localStorage.getItem('health-history-upload-session'),url=import.meta.env.VITE_CONVEX_URL,site=fileSite(import.meta.env?.VITE_CONVEX_SITE_URL||url?.replace(/\.convex\.cloud\/?$/,'.convex.site'));
  useEffect(()=>{const update=()=>setTick(n=>n+1);window.addEventListener('healthstats-guest-demo',update);return ()=>window.removeEventListener('healthstats-guest-demo',update);},[]);
  useEffect(()=>{let cancelled=false;setVerified([]);setSelected([]);setConsent(false);setBackupConsent(false);setBusy(false);setStatus('');setError('');setReports([]);setExcluded([]);
   if(where!=='old'||!owner||!/^[a-f0-9]{64}$/.test(sessionKey||''))return;

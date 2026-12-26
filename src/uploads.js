@@ -1,3 +1,4 @@
+import {fileSite} from './http-site.js';
 import {safeErrorMessage,parsePrivateJson} from './safe-errors.js';
 import {imageUrl} from './image-assets.js';
 import {pageCountLabel} from './report-page-count.js';
@@ -86,7 +87,7 @@ export function mountUploads(root, onReports = () => {}, onSummary = () => {}) {
   const readingErrors=new Map();
   const trashPages = [], trashSubscriptions = [];
   const url = import.meta.env.VITE_CONVEX_URL;
-  const site = import.meta.env?.VITE_CONVEX_SITE_URL || url?.replace(/\.convex\.cloud\/?$/, '.convex.site');
+  const site = fileSite(import.meta.env?.VITE_CONVEX_SITE_URL || url?.replace(/\.convex\.cloud\/?$/, '.convex.site'));
   const recentUploads=new Map(),pageCounts=new Map(),countingPages=new Set();
   async function rememberPageCount(report,blob){
     if(report.pageCount||countingPages.has(report.id))return;

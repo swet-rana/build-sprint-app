@@ -1,3 +1,4 @@
+import {googleReturnUrl} from './auth-return.js';
 import {GuestRecovery} from './guest-recovery.jsx';
 import {imageUrl} from './image-assets.js';
 import React, {useState,useEffect} from 'react';
@@ -44,7 +45,7 @@ function Profile({continueWithoutAccount}) {
   async function googleSignIn(){
     if(busy)return;
     setBusy(true);setNotice('');
-    try{await signIn('google',{redirectTo:'/#profile'});}
+    try{await signIn('google',{redirectTo:googleReturnUrl(window.location)});}
     catch{setNotice('Google sign-in is not available right now. Please try again later or use email and password.');}
     finally{setBusy(false);}
   }
