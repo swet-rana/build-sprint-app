@@ -70,10 +70,10 @@ Pre-release source: `c1b80f9` on `release/before-guest-protection`. Rebuilding i
 
 `healthstats.in` returned HTTP 301 to `https://zealous-kiwi-423.convex.site/` before release. The recovery-link note renders only when the final page hostname is `healthstats.in`, so it remains hidden during this redirect. No switch flag, DNS, Google, or Cloudflare change is included.
 
-Exact frontend undo, only when separately requested:
+Exact frontend undo, from the main project folder and only when separately requested:
 
 ```sh
-cd /Users/swetrana/build-sprint-app/.release-worktrees/guest-protection
+cd .release-worktrees/guest-protection
 git switch release/before-guest-protection
 npm run deploy -- --skip-convex
 ```
