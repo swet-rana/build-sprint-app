@@ -1,3 +1,4 @@
+import {registerInstallWorker} from './install-app.js';
 import {formatTestName} from './format-test-name.js';
 import {imageUrl} from './image-assets.js';
 import {savedVisionReading} from './vision-client.js';
@@ -20,6 +21,7 @@ import './summary-preparation.css';
 import './test-explainer.css';
 import {testInfoButton,installTestExplainers} from './test-explainer.js';
 installModuleReload();
+void registerInstallWorker();
 evaluationLogger();
 const markers=[
  {name:'White blood cells',short:'WBC',unit:'cells/µL',values:[7200,12400],range:[4000,11000],max:16000},
