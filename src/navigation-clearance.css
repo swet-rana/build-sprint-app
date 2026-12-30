@@ -1,0 +1,31 @@
+@media screen {
+ :root{--safe-area-bottom:env(safe-area-inset-bottom,0px);--bottom-menu-clearance:calc(112px + var(--safe-area-bottom));--bottom-actions-clearance:var(--bottom-menu-clearance)}
+ #app>main{padding-bottom:var(--bottom-actions-clearance)!important;scroll-padding-bottom:var(--bottom-actions-clearance)}
+ /* Summary has its own scrolling panel, above the same fixed menu. */
+ #app:has(#summary-view:not([hidden]))>main{margin-bottom:var(--bottom-actions-clearance);padding-bottom:24px!important}
+ #uploads-view .reports-selection-bar{bottom:var(--bottom-menu-clearance)}
+ #home-view #guest-recovery-banner-root{max-width:720px;margin:24px auto 0;text-align:left}
+ #home-view #guest-recovery-banner-root:empty{display:none}
+ #home-view .guest-recovery-note{margin:0;padding:12px 16px;font-size:14px;line-height:1.5}
+ #home-view .guest-recovery-note a{display:flex;align-items:center;min-height:44px}
+}
+@media screen and (max-width:760px){
+ #app .view-tabs{padding-bottom:max(5px,var(--safe-area-bottom))}
+ #app:has(#home-view:not([hidden])) .topbar{height:88px}
+ #home-view .healthstats-home{padding-top:0;min-height:0}
+ #home-view .home-resting{padding-top:0}
+ #home-view .home-resting-copy>p{margin-top:10px}
+ #home-view .home-journey{margin-top:22px;row-gap:16px}
+ #home-view .home-journey button{gap:6px;padding-bottom:4px}
+ #app #home-view .home-step-label{line-height:1.25}
+ #home-view .home-tutorial{margin-top:6px;padding:6px 12px;min-height:44px;font-size:14px!important}
+ #home-view .home-begin{min-height:52px}
+}
+@media screen and (max-width:760px) and (max-height:720px){
+ #home-view .home-journey{margin-top:16px;row-gap:10px}
+ #home-view .home-step-icon{width:48px;height:48px}
+ #home-view .home-journey li:nth-child(odd)::before{top:24px}
+ #home-view .home-journey button{gap:3px;padding-bottom:2px}
+ #home-view .home-step-number{position:absolute;top:0;left:calc(50% + 21px);display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#eee9ff;font-size:12px;line-height:1}
+ #home-view .home-tutorial{margin-top:2px}
+}

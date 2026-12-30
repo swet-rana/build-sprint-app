@@ -1,3 +1,4 @@
+import {reserveBottomNavigation,placeGuestNotice} from './navigation-clearance.js';
 import {registerInstallWorker} from './install-app.js';
 import {formatTestName} from './format-test-name.js';
 import {imageUrl} from './image-assets.js';
@@ -19,6 +20,7 @@ import './page-heading.css';
 import './lato-application.css';
 import './summary-preparation.css';
 import './test-explainer.css';
+import './navigation-clearance.css';
 import {testInfoButton,installTestExplainers} from './test-explainer.js';
 installModuleReload();
 void registerInstallWorker();
@@ -85,6 +87,7 @@ function goToPrepareSummary(){
 }
 function switchView(view) {
   currentView=view;
+  placeGuestNotice(document,view);
   const logo=document.querySelector('.brand .healthstats-logo');
   if(view==='home'&&!document.querySelector('.homepage-logo')) {
     logo.outerHTML=`<picture class="homepage-logo"><source media="(prefers-reduced-motion: reduce)" srcset="${imageUrl("/images/healthstats-logo-animated-still.png")}"><img class="healthstats-logo" src="${imageUrl("/images/healthstats-logo-animated.gif")}" alt="HealthStats — Track. Compare. Move forward." width="1020" height="686"></picture>`;
@@ -118,5 +121,6 @@ mountProfile(document.querySelector('#profile-view'),()=>switchView('reports'));
 
 document.querySelector('.brand').addEventListener('click',event=>{event.preventDefault();switchView('home');});
 switchView(window.location.hash==='#profile'?'profile':'home');
+reserveBottomNavigation();
 
 if(import.meta.env.DEV&&['localhost','127.0.0.1'].includes(location.hostname))import('./guest-recovery-demo.js').then(module=>module.mountGuestDemo());
